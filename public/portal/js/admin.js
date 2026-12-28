@@ -239,6 +239,31 @@ function formServicio(clienteId, s = {}) {
     el('div', { class: 'acciones' },
       el('button', { class: 'btn primary', type: 'submit' }, s.id ? 'Guardar servicio' : 'Añadir servicio'),
       boton('Cancelar', 'ghost', () => form.closest('.panel').remove())));
+  // Servicio nuevo: se puede partir de una plantilla del catálogo (pestaña Catálogo).
+  if (!s.id) {
+    const plantilla = el('select', {}, el('option', { value: '' }, 'cargando catálogo…'));
+    let items = [];
+    api('GET', '/api/admin/catalogo?activos=1').then(({ catalogo }) => {
+      items = catalogo;
+      plantilla.replaceChildren(
+        el('option', { value: '' }, items.length ? '— elegir del catálogo —' : '— el catálogo está vacío —'),
+        ...[...new Set(items.map((c) => c.grupo))].map((g) => el('optgroup', { label: g || 'Sin grupo' },
+          items.filter((c) => c.grupo === g).map((c) => el('option', { value: String(c.id) }, c.nombre)))));
+    }).catch(() => plantilla.replaceChildren(el('option', { value: '' }, '— no se pudo cargar el catálogo —')));
+    plantilla.addEventListener('change', () => {
+      const c = items.find((x) => String(x.id) === plantilla.value);
+      if (!c) return;
+      form.nombre.value = c.nombre;
+      form.descripcion.value = c.descripcion;
+      form.periodicidad.value = c.periodicidad;
+      form.moneda.value = c.moneda;
+      form.precio.value = c.precio === null ? '' : aTextoImporte(c.precio, c.moneda);
+      form.precio.focus();
+    });
+    form.querySelector('.form-grid').prepend(campo('plantilla', plantilla, {
+      full: true, ayuda: 'Opcional. Rellena el formulario con un servicio del catálogo; puedes ajustar todo antes de guardar.',
+    }));
+  }
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     const datos = leerFormulario(form);
@@ -469,6 +494,119 @@ async function vistaPagos() {
     panel(null, el('p', { class: 'hint' }, 'Para registrar un pago, abre la factura correspondiente.'), tablaPagos(pagos)));
 }
 
+// ===================================================================== cuentas de administrador
+// ===================================================================== catálogo de servicios
+async function vistaCatalogo() {
+  const { catalogo } = await api('GET', '/api/admin/catalogo');
+  const zona = el('div');
+  const abrir = (item = {}) => { zona.replaceChildren(formCatalogo(item, catalogo)); zona.scrollIntoView({ behavior: 'smooth' }); };
+
+  const grupos = [...new Set(catalogo.map((c) => c.grupo))];
+  const bloques = grupos.map((g) => panel(g || 'Sin grupo', el('div', { class: 'tabla-catalogo' }, tabla(
+    [{ titulo: 'Servicio' }, { titulo: 'Periodicidad' }, { titulo: 'Precio sugerido', clase: 'num' }, { titulo: '' }],
+    catalogo.filter((c) => c.grupo === g).map((c) => [
+      [c.nombre, c.activo ? null : [' ', el('span', { class: 'badge pendiente' }, 'oculto')],
+        c.descripcion ? el('span', { class: 'sub' }, c.descripcion) : null],
+      PERIODICIDAD[c.periodicidad] || c.periodicidad,
+      c.precio === null ? '—' : dinero(c.precio, c.moneda),
+      el('div', { class: 'acciones' },
+        boton('Editar', 'ghost sm', () => abrir(c)),
+        boton('Duplicar', 'ghost sm', () => abrir({ ...c, id: undefined, nombre: `${c.nombre} (copia)` })),
+        boton('Borrar', 'ghost sm', () => {
+          if (!confirm(`¿Borrar "${c.nombre}" del catálogo? Los servicios ya asignados a clientes no cambian.`)) return;
+          accion(null, () => api('DELETE', `/api/admin/catalogo/${c.id}`));
+        })),
+    ])))));
+
+  vista.replaceChildren(
+    cabecera('Catálogo de servicios', boton('Nuevo servicio', 'primary sm', () => abrir())),
+    el('p', { class: 'hint' }, 'Plantillas para añadir servicios a tus clientes. Los ocultos no aparecen al elegir plantilla.'),
+    zona,
+    ...(bloques.length ? bloques : [panel(null, el('p', { class: 'vacio' }, 'El catálogo está vacío.'))]));
+}
+
+function formCatalogo(c, catalogo) {
+  const msg = el('div', { class: 'msg izq' });
+  const monedaActual = c.moneda || 'CLP';
+  const listaGrupos = el('datalist', { id: 'grupos-catalogo' },
+    [...new Set(catalogo.map((x) => x.grupo).filter(Boolean))].map((g) => el('option', { value: g })));
+  const form = el('form', { novalidate: true },
+    el('h3', {}, c.id ? `Editar: ${c.nombre}` : 'Nuevo servicio del catálogo'),
+    el('div', { class: 'form-grid' },
+      campo('nombre *', el('input', { name: 'nombre', value: c.nombre || '', maxlength: 150, required: true })),
+      campo('grupo', el('input', { name: 'grupo', value: c.grupo || '', maxlength: 80, list: 'grupos-catalogo' }),
+        { ayuda: 'Elige uno existente o escribe uno nuevo.' }),
+      campo('periodicidad', selector('periodicidad', opcionesLista(opciones.periodicidades, PERIODICIDAD), c.periodicidad || 'unico')),
+      campo('precio sugerido', el('input', {
+        name: 'precio', value: c.precio === null || c.precio === undefined ? '' : aTextoImporte(c.precio, monedaActual), inputmode: 'decimal',
+      }), { ayuda: 'Opcional. Sin puntos de miles: 15000 o 15000,50' }),
+      campo('moneda', selector('moneda', opcionesLista(opciones.monedas), monedaActual)),
+      campo('visible al elegir plantilla', selector('activo', [['si', 'Sí'], ['no', 'No (oculto)']], c.activo === false ? 'no' : 'si')),
+      campo('descripción', el('textarea', { name: 'descripcion', value: c.descripcion || '', maxlength: 2000 }), { full: true })),
+    listaGrupos,
+    msg,
+    el('div', { class: 'acciones' },
+      el('button', { class: 'btn primary', type: 'submit' }, c.id ? 'Guardar cambios' : 'Añadir al catálogo'),
+      boton('Cancelar', 'ghost', () => form.closest('.panel').remove())));
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const datos = leerFormulario(form);
+    datos.activo = datos.activo === 'si';
+    accion(msg, () => (c.id ? api('PUT', `/api/admin/catalogo/${c.id}`, datos) : api('POST', '/api/admin/catalogo', datos)));
+  });
+  return el('div', { class: 'panel' }, form);
+}
+
+async function vistaCuentas() {
+  const { cuentas } = await api('GET', '/api/admin/cuentas');
+  const zona = el('div');
+  const msgNuevo = el('div', { class: 'msg izq' });
+  const formNuevo = el('form', { novalidate: true },
+    el('div', { class: 'form-grid' },
+      campo('nombre *', el('input', { name: 'nombre', maxlength: 120, required: true })),
+      campo('correo *', el('input', { name: 'email', type: 'email', maxlength: 254, required: true }))),
+    msgNuevo,
+    el('div', { class: 'acciones' }, el('button', { class: 'btn primary', type: 'submit' }, 'Crear administrador')));
+  formNuevo.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      const r = await api('POST', '/api/admin/cuentas', leerFormulario(formNuevo));
+      zona.replaceChildren(panel(`Administrador creado: ${r.cuenta.email}`, cajaEnlace(r.enlace, r.correo_enviado),
+        el('div', { class: 'acciones' }, boton('Volver a la lista', 'ghost sm', () => enrutar()))));
+      zona.scrollIntoView({ behavior: 'smooth' });
+    } catch (error) {
+      mensaje(msgNuevo, error.message);
+    }
+  });
+
+  const filas = cuentas.map((a) => [
+    [a.nombre || a.email, a.soy_yo ? el('span', { class: 'sub' }, 'tú') : null],
+    a.email,
+    !a.activo ? etiqueta('cancelado') : a.tiene_clave ? etiqueta('activo') : el('span', { class: 'badge pendiente' }, 'invitado'),
+    el('div', { class: 'acciones' },
+      a.activo ? boton(a.tiene_clave ? 'Enlace de restablecimiento' : 'Reenviar invitación', 'ghost sm', async () => {
+        try {
+          const r = await api('POST', `/api/admin/cuentas/${a.id}/enlace`);
+          zona.replaceChildren(panel(`Enlace para ${a.email}`, cajaEnlace(r.enlace, r.correo_enviado)));
+          zona.scrollIntoView({ behavior: 'smooth' });
+        } catch (error) { alert(error.message); }
+      }) : null,
+      a.soy_yo ? null : boton(a.activo ? 'Desactivar' : 'Reactivar', 'ghost sm', () => {
+        if (a.activo && !confirm(`¿Desactivar a ${a.email}? Se cerrarán sus sesiones y no podrá entrar.`)) return;
+        accion(null, () => api('PUT', `/api/admin/cuentas/${a.id}`, { nombre: a.nombre || a.email, activo: !a.activo }));
+      })),
+  ]);
+
+  vista.replaceChildren(
+    cabecera('Cuentas de administrador'),
+    panel('Administradores', tabla(
+      [{ titulo: 'Nombre' }, { titulo: 'Correo' }, { titulo: 'Acceso' }, { titulo: '' }], filas, 'No hay administradores.')),
+    zona,
+    panel('Añadir administrador',
+      el('p', { class: 'hint' }, 'Tendrá acceso completo al panel: clientes, servicios, facturas, pagos y cuentas. Se crea sin contraseña y recibe un enlace de invitación para elegirla.'),
+      formNuevo));
+}
+
 async function vistaCuenta() {
   vista.replaceChildren(cabecera('Mi cuenta'), panel('Cambiar contraseña', formularioClave()));
 }
@@ -481,6 +619,8 @@ const vistas = {
   facturas: vistaFacturas,
   factura: vistaFactura,
   pagos: vistaPagos,
+  catalogo: vistaCatalogo,
+  cuentas: vistaCuentas,
   cuenta: vistaCuenta,
 };
 const NAV = { cliente: 'clientes', factura: 'facturas' };

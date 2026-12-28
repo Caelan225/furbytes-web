@@ -128,6 +128,39 @@ const MIGRACIONES = [
   ALTER TABLE facturas ADD COLUMN aviso_previo_en TEXT;
   ALTER TABLE facturas ADD COLUMN aviso_vencida_en TEXT;
   `,
+  // 3: catálogo de servicios (plantillas que el admin gestiona y usa al crear servicios de clientes).
+  `
+  CREATE TABLE catalogo (
+    id             INTEGER PRIMARY KEY,
+    grupo          TEXT NOT NULL DEFAULT '',
+    nombre         TEXT NOT NULL,
+    descripcion    TEXT NOT NULL DEFAULT '',
+    periodicidad   TEXT NOT NULL CHECK (periodicidad IN ('unico','mensual','anual')),
+    precio         INTEGER CHECK (precio IS NULL OR precio >= 0),
+    moneda         TEXT NOT NULL DEFAULT 'CLP',
+    activo         INTEGER NOT NULL DEFAULT 1 CHECK (activo IN (0,1)),
+    orden          INTEGER NOT NULL DEFAULT 0,
+    creado_en      TEXT NOT NULL DEFAULT ${AHORA},
+    actualizado_en TEXT NOT NULL DEFAULT ${AHORA}
+  );
+  INSERT INTO catalogo (grupo, nombre, descripcion, periodicidad, orden) VALUES
+    ('Lanzamiento', 'Marca personal', 'Logotipo, paleta de colores y estilo de comunicación.', 'unico', 10),
+    ('Lanzamiento', 'Sitio web profesional', 'Presentación, servicios, preguntas frecuentes y contacto. Adaptado a celulares y optimizado para búsquedas locales.', 'unico', 20),
+    ('Lanzamiento', 'Perfiles externos', 'Configuración de Google Business, Instagram y directorios del rubro.', 'unico', 30),
+    ('Lanzamiento', 'Agenda en línea con pagos', 'Registro de clientes, reserva según disponibilidad y pago al reservar (Mercado Pago o Flow, con Webpay).', 'unico', 40),
+    ('Lanzamiento', 'Recordatorios automáticos', 'Recordatorios de citas por correo y WhatsApp.', 'unico', 50),
+    ('Lanzamiento', 'Videollamadas integradas', 'Enlace de Google Meet generado automáticamente para cada cita.', 'unico', 60),
+    ('Atención al cliente', 'Portal de clientes', 'Citas, reagendamiento y consentimiento informado digital.', 'unico', 70),
+    ('Atención al cliente', 'Formularios y cuestionarios', 'Ficha de ingreso y cuestionarios previos a la cita.', 'unico', 80),
+    ('Atención al cliente', 'Packs y planes', 'Venta de packs de sesiones o servicios y sesión de evaluación inicial.', 'unico', 90),
+    ('Atención al cliente', 'Material de apoyo', 'Sección con material para clientes entre sesiones.', 'unico', 100),
+    ('Gestión', 'Fichas y notas privadas cifradas', 'Fichas y notas de acceso exclusivo del profesional, cifradas.', 'unico', 110),
+    ('Gestión', 'Panel de gestión', 'Clientes, citas, ingresos y asistencia en un solo lugar.', 'unico', 120),
+    ('Gestión', 'Boletas de honorarios', 'Recordatorio de emisión y acceso directo al SII.', 'unico', 130),
+    ('Difusión', 'Blog con artículos iniciales', 'Blog integrado con 4 artículos iniciales.', 'unico', 140),
+    ('Difusión', 'Kit para redes sociales', 'Plantillas y plan de contenido del primer mes.', 'unico', 150),
+    ('Mantención', 'Alojamiento y mantención', 'Alojamiento en el servidor de Furbytes, actualizaciones, respaldos, soporte y ajustes menores.', 'mensual', 160);
+  `,
 ];
 
 export function abrirDb(ruta) {

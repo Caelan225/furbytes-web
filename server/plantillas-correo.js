@@ -65,12 +65,17 @@ export function correoRestablecer({ nombre, url, horas }, config) {
   });
 }
 
-export function correoInvitacion({ nombre, url, horas }, config) {
+export function correoInvitacion({ nombre, url, horas, admin = false }, config) {
   return componer({
     config,
-    asunto: 'Tu cuenta en furbytes',
+    asunto: admin ? 'Tu cuenta de administrador en furbytes' : 'Tu cuenta en furbytes',
     saludo: hola(nombre),
-    parrafos: ['Te he creado una cuenta en el portal de furbytes. Ahí puedes ver tus servicios, facturas y pagos.', 'Para empezar, elige tu contraseña:'],
+    parrafos: [
+      admin
+        ? 'Te han dado acceso como administrador al panel de furbytes: clientes, servicios, facturas y pagos.'
+        : 'Te he creado una cuenta en el portal de furbytes. Ahí puedes ver tus servicios, facturas y pagos.',
+      'Para empezar, elige tu contraseña:',
+    ],
     boton: { texto: 'Elegir mi contraseña', url },
     nota: `El enlace es de un solo uso y caduca en ${Math.round(horas / 24)} días.`,
   });

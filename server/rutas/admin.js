@@ -23,9 +23,9 @@ export function rutasAdmin({ db, config, correo }) {
   // Envía el enlace de invitación o restablecimiento al cliente. Devuelve si se intentó enviar.
   function enviarEnlace(usuarioId, enlace) {
     if (!correo.configurado) return false;
-    const u = db.prepare('SELECT email, nombre FROM usuarios WHERE id = ?').get(usuarioId);
+    const u = db.prepare('SELECT email, nombre, rol FROM usuarios WHERE id = ?').get(usuarioId);
     const plantilla = enlace.tipo === 'invitacion' ? correoInvitacion : correoRestablecer;
-    correo.enviar({ para: u.email, ...plantilla({ nombre: u.nombre, url: enlace.url, horas: enlace.horas }, config) });
+    correo.enviar({ para: u.email, ...plantilla({ nombre: u.nombre, url: enlace.url, horas: enlace.horas, admin: u.rol === 'admin' }, config) });
     return true;
   }
   const hoy = () => hoyISO(config.zona);
@@ -157,6 +157,120 @@ export function rutasAdmin({ db, config, correo }) {
     const tipo = opcion(req.body?.tipo, 'Tipo de enlace', ['invitacion', 'restablecer']);
     const enlace = crearEnlace(db, config, req, id, tipo);
     res.status(201).json({ enlace, correo_enviado: enviarEnlace(id, enlace) });
+  });
+
+  // ------------------------------------------------------------------ cuentas de administrador
+  // Los admins se crean sin contraseña y reciben un enlace de invitación para elegirla.
+  const CAMPOS_ADMIN = 'id, email, nombre, activo, creado_en, (clave_hash IS NOT NULL) AS tiene_clave';
+  const presentarAdmin = (a, yoId) => ({ ...a, activo: a.activo === 1, tiene_clave: a.tiene_clave === 1, soy_yo: a.id === yoId });
+
+  function obtenerAdmin(id) {
+    const a = db.prepare(`SELECT ${CAMPOS_ADMIN} FROM usuarios WHERE id = ? AND rol = 'admin'`).get(id);
+    if (!a) throw noEncontrado('Administrador');
+    return a;
+  }
+
+  r.get('/cuentas', (req, res) => {
+    const filas = db.prepare(`SELECT ${CAMPOS_ADMIN} FROM usuarios WHERE rol = 'admin' ORDER BY creado_en, id`).all();
+    res.json({ cuentas: filas.map((a) => presentarAdmin(a, req.usuario.id)) });
+  });
+
+  r.post('/cuentas', (req, res) => {
+    const b = req.body ?? {};
+    const email = validarEmail(b.email);
+    const nombre = texto(b.nombre, 'Nombre', { max: 120, requerido: true });
+    correoLibre(email);
+    const resultado = transaccion(db, () => {
+      const id = Number(db.prepare(`INSERT INTO usuarios (email, rol, nombre) VALUES (?, 'admin', ?)`).run(email, nombre).lastInsertRowid);
+      return { id, enlace: crearEnlace(db, config, req, id, 'invitacion') };
+    });
+    const correoEnviado = enviarEnlace(resultado.id, resultado.enlace);
+    res.status(201).json({ cuenta: presentarAdmin(obtenerAdmin(resultado.id), req.usuario.id), enlace: resultado.enlace, correo_enviado: correoEnviado });
+  });
+
+  // Cambiar nombre o activar/desactivar. Nadie puede desactivarse a sí mismo ni dejar el panel sin admins activos.
+  r.put('/cuentas/:id', (req, res) => {
+    const id = validarId(req.params.id, 'Administrador');
+    obtenerAdmin(id);
+    const b = req.body ?? {};
+    const nombre = texto(b.nombre, 'Nombre', { max: 120, requerido: true });
+    const activo = booleano(b.activo ?? true, 'Activo');
+    transaccion(db, () => {
+      if (!activo) {
+        if (id === req.usuario.id) throw new ErrorHttp(409, 'No puedes desactivar tu propia cuenta.');
+        const otros = db.prepare(`SELECT COUNT(*) AS n FROM usuarios WHERE rol = 'admin' AND activo = 1 AND id <> ?`).get(id).n;
+        if (otros === 0) throw new ErrorHttp(409, 'Debe quedar al menos un administrador activo.');
+      }
+      db.prepare(`UPDATE usuarios SET nombre = ?, activo = ?, actualizado_en = ${AHORA_SQL} WHERE id = ? AND rol = 'admin'`).run(nombre, activo ? 1 : 0, id);
+      if (!activo) borrarSesionesDe(db, id);
+    });
+    res.json({ cuenta: presentarAdmin(obtenerAdmin(id), req.usuario.id) });
+  });
+
+  r.post('/cuentas/:id/enlace', (req, res) => {
+    const id = validarId(req.params.id, 'Administrador');
+    const a = obtenerAdmin(id);
+    if (a.activo !== 1) throw new ErrorHttp(409, 'La cuenta está desactivada.');
+    const tipo = a.tiene_clave === 1 ? 'restablecer' : 'invitacion';
+    const enlace = crearEnlace(db, config, req, id, tipo);
+    res.status(201).json({ enlace, correo_enviado: enviarEnlace(id, enlace) });
+  });
+
+  // ------------------------------------------------------------------ catálogo de servicios
+  // Plantillas reutilizables. Borrarlas o cambiarlas no toca los servicios ya creados en clientes.
+  const presentarCatalogo = (c) => ({ ...c, activo: c.activo === 1 });
+
+  function validarCatalogo(b) {
+    const mon = validarMoneda(b.moneda);
+    const precioTexto = typeof b.precio === 'number' ? String(b.precio) : (b.precio ?? '');
+    return {
+      grupo: texto(b.grupo, 'Grupo', { max: 80 }),
+      nombre: texto(b.nombre, 'Nombre', { max: 150, requerido: true }),
+      descripcion: texto(b.descripcion, 'Descripción', { max: 2000, multilinea: true }),
+      periodicidad: opcion(b.periodicidad, 'Periodicidad', PERIODICIDADES),
+      precio: String(precioTexto).trim() === '' ? null : importe(precioTexto, 'Precio sugerido', mon),
+      moneda: mon,
+      activo: booleano(b.activo ?? true, 'Activo'),
+    };
+  }
+
+  function obtenerItemCatalogo(id) {
+    const c = db.prepare('SELECT * FROM catalogo WHERE id = ?').get(id);
+    if (!c) throw noEncontrado('Servicio del catálogo');
+    return c;
+  }
+
+  r.get('/catalogo', (req, res) => {
+    const soloActivos = req.query.activos === '1';
+    const filas = db.prepare(`SELECT * FROM catalogo ${soloActivos ? 'WHERE activo = 1' : ''}
+      ORDER BY (SELECT MIN(c2.orden) FROM catalogo c2 WHERE c2.grupo = catalogo.grupo), grupo, orden, nombre COLLATE NOCASE`).all();
+    res.json({ catalogo: filas.map(presentarCatalogo) });
+  });
+
+  r.post('/catalogo', (req, res) => {
+    const c = validarCatalogo(req.body ?? {});
+    const orden = db.prepare('SELECT COALESCE(MAX(orden), 0) + 10 AS n FROM catalogo').get().n;
+    const ins = db.prepare(`INSERT INTO catalogo (grupo, nombre, descripcion, periodicidad, precio, moneda, activo, orden)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(c.grupo, c.nombre, c.descripcion, c.periodicidad, c.precio, c.moneda, c.activo ? 1 : 0, orden);
+    res.status(201).json({ item: presentarCatalogo(obtenerItemCatalogo(Number(ins.lastInsertRowid))) });
+  });
+
+  r.put('/catalogo/:id', (req, res) => {
+    const id = validarId(req.params.id, 'Servicio del catálogo');
+    obtenerItemCatalogo(id);
+    const c = validarCatalogo(req.body ?? {});
+    db.prepare(`UPDATE catalogo SET grupo = ?, nombre = ?, descripcion = ?, periodicidad = ?, precio = ?, moneda = ?, activo = ?,
+      actualizado_en = ${AHORA_SQL} WHERE id = ?`)
+      .run(c.grupo, c.nombre, c.descripcion, c.periodicidad, c.precio, c.moneda, c.activo ? 1 : 0, id);
+    res.json({ item: presentarCatalogo(obtenerItemCatalogo(id)) });
+  });
+
+  r.delete('/catalogo/:id', (req, res) => {
+    const id = validarId(req.params.id, 'Servicio del catálogo');
+    const r2 = db.prepare('DELETE FROM catalogo WHERE id = ?').run(id);
+    if (Number(r2.changes) === 0) throw noEncontrado('Servicio del catálogo');
+    res.json({ ok: true });
   });
 
   // ------------------------------------------------------------------ servicios
