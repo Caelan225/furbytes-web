@@ -3,8 +3,8 @@
 # Etapa de pruebas: si `npm test` falla, la imagen no se construye y Coolify no despliega.
 FROM node:24-alpine AS prueba
 WORKDIR /app
-COPY package.json ./
-RUN npm install --no-audit --no-fund
+COPY package.json package-lock.json ./
+RUN npm ci --no-audit --no-fund
 COPY server/ ./server/
 COPY public/ ./public/
 COPY test/ ./test/
@@ -19,9 +19,9 @@ ENV NODE_ENV=production \
 
 WORKDIR /app
 
-# Dependencias primero (capa cacheable). No hay package-lock.json todavía: ver README.
-COPY package.json ./
-RUN npm install --omit=dev --no-audit --no-fund && npm cache clean --force
+# Dependencias primero (capa cacheable), fijadas por package-lock.json.
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
 
 COPY server/ ./server/
 COPY public/ ./public/

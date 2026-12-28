@@ -132,7 +132,7 @@ npm test
 
 Con Docker: `docker build -t furbytes-web . && docker run -p 8080:80 -e COOKIE_SECURE=false -e NODE_ENV=development -e PUBLIC_URL=http://localhost:8080 -v furbytes-datos:/data furbytes-web`
 
-> Todavía **no hay `package-lock.json`** (se escribió sin npm a mano). Genera uno con `npm install` y súbelo; después puedes cambiar `npm install` por `npm ci` en el Dockerfile para builds reproducibles.
+> Las dependencias están fijadas en `package-lock.json` y el Dockerfile usa `npm ci`. Para actualizarlas: `npm update`, prueba con `npm test` y sube el lockfile.
 
 ## Despliegue en Coolify
 
