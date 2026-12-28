@@ -136,7 +136,7 @@ Con Docker: `docker build -t furbytes-web . && docker run -p 8080:80 -e COOKIE_S
 
 ## Despliegue en Coolify
 
-La app se despliega desde GitHub (`Caelan225/furbytes-web`, rama `main`) con el `Dockerfile` (build pack *Dockerfile*).
+La app se despliega desde GitHub (`Caelan225/furbytes-web`, rama `main`) con el `Dockerfile` (build pack *Dockerfile*). Cada push a `main` despliega solo: un webhook de GitHub avisa a Coolify (firmado con el secreto de Coolify → Webhooks). Si los tests fallan, no se despliega.
 
 1. **Puerto**: *Ports Exposes* = `80`.
 2. **Volumen persistente** (imprescindible: sin él se pierden clientes y facturas en cada despliegue): *Persistent Storage* → *Add* → volumen con destino **`/data`**. Usa un volumen de Docker (no un bind mount de una carpeta del host) para que conserve los permisos del usuario `node` del contenedor. Si usas un bind mount, la carpeta del host debe pertenecer al UID 1000.
