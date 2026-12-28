@@ -1,0 +1,114 @@
+/* Portal de clientes y panel de administración.
+   Reutiliza las variables y componentes de estilo.css (.card, .btn, .auth, .field, .msg...). */
+
+.portal-main { padding-top: clamp(24px, 4vw, 40px); padding-bottom: 48px; width: 100%; }
+.oculto { display: none !important; }
+
+.page-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 22px; }
+.page-head h1 { font-size: clamp(1.4rem, 3vw, 1.9rem); margin: 0; }
+.page-head h1::before { content: "# "; font-family: var(--mono); color: var(--accent); }
+
+/* Tarjetas de cifras */
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin-bottom: 20px; }
+.stat { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px 20px; }
+.stat .lab { font-family: var(--mono); font-size: .72rem; color: var(--faint); text-transform: uppercase; letter-spacing: .08em; }
+.stat .val { font-size: 1.4rem; font-weight: 800; color: var(--bright); margin-top: 4px; word-break: break-word; }
+.stat .val.ok { color: var(--green); } .stat .val.warn { color: var(--amber); } .stat .val.bad { color: var(--red); }
+.stat .det { font-size: .84rem; color: var(--muted); margin-top: 2px; }
+
+/* Paneles y tablas */
+.panel { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; margin-bottom: 18px; }
+.panel h2 { font-size: 1.08rem; margin-bottom: 12px; }
+.panel h2::before { content: "> "; font-family: var(--mono); color: var(--accent); }
+.tabla-wrap { overflow-x: auto; }
+table.tabla { width: 100%; border-collapse: collapse; font-size: .92rem; }
+.tabla th { text-align: left; font-family: var(--mono); font-size: .72rem; color: var(--faint); font-weight: 600; text-transform: uppercase;
+  letter-spacing: .06em; padding: 8px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.tabla td { padding: 10px; border-bottom: 1px solid var(--border-soft); vertical-align: top; }
+.tabla tbody tr:last-child td { border-bottom: 0; }
+.tabla tbody tr:hover { background: rgba(255,255,255,.02); }
+.tabla .num { text-align: right; font-family: var(--mono); white-space: nowrap; }
+.tabla .sub { display: block; color: var(--faint); font-size: .8rem; }
+.vacio { color: var(--muted); font-family: var(--mono); font-size: .88rem; padding: 8px 0; margin: 0; }
+.vacio::before { content: "// "; color: var(--faint); }
+
+/* Estados */
+.badge { display: inline-block; font-family: var(--mono); font-size: .7rem; font-weight: 600; padding: 2px 9px; border-radius: 999px;
+  border: 1px solid var(--border); color: var(--muted); white-space: nowrap; }
+.badge.activo, .badge.pagada { color: var(--green); background: rgba(63,185,80,.12); border-color: rgba(63,185,80,.3); }
+.badge.pendiente, .badge.pausado { color: var(--amber); background: rgba(210,153,34,.12); border-color: rgba(210,153,34,.3); }
+.badge.vencida { color: var(--red); background: rgba(248,81,73,.12); border-color: rgba(248,81,73,.35); }
+.badge.cancelado, .badge.anulada, .badge.borrador { color: var(--faint); }
+
+/* Botones extra */
+.acciones { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.btn.sm { padding: 6px 12px; font-size: .85rem; }
+.btn.danger { background: transparent; color: var(--red); border-color: rgba(248,81,73,.4); }
+.btn.danger:hover { background: rgba(248,81,73,.1); color: var(--red); }
+.btn[disabled] { opacity: .55; cursor: not-allowed; transform: none; }
+
+/* Formularios (mismo aspecto que .field input) */
+.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
+.form-grid .full { grid-column: 1 / -1; }
+.field select, .field textarea {
+  width: 100%; font: inherit; padding: 11px 13px; border-radius: var(--radius-s); background: var(--bg-deep);
+  border: 1px solid var(--border); color: var(--bright);
+}
+.field textarea { min-height: 84px; resize: vertical; }
+.field select:focus, .field textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-dim); }
+.field input[readonly] { color: var(--muted); }
+.check { display: flex; gap: 8px; align-items: center; font-size: .92rem; margin-bottom: 15px; }
+.check input { width: auto; }
+.msg.izq { text-align: left; }
+.filtros { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 14px; }
+.filtros .field { margin: 0; min-width: 200px; }
+
+/* Líneas de factura en el editor */
+.lineas { display: grid; gap: 10px; margin-bottom: 12px; }
+.linea { display: grid; grid-template-columns: minmax(0, 3fr) minmax(70px, .8fr) minmax(100px, 1.2fr) minmax(0, 1.6fr) auto; gap: 8px; align-items: end; }
+.linea .field { margin: 0; }
+.total-editor { font-family: var(--mono); color: var(--bright); text-align: right; margin: 8px 0 16px; }
+
+.enlace-generado { font-family: var(--mono); font-size: .82rem; word-break: break-all; background: var(--bg-deep);
+  border: 1px dashed var(--accent-brd); border-radius: var(--radius-s); padding: 10px 12px; color: var(--bright); margin: 10px 0; }
+.side-user { font-family: var(--mono); font-size: .74rem; color: var(--muted); word-break: break-all; margin-bottom: 10px; }
+
+/* Factura imprimible */
+.factura { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: clamp(20px, 4vw, 36px); }
+.factura .cab { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 20px; margin-bottom: 24px; }
+.factura .cab h1 { font-size: 1.6rem; margin: 0 0 4px; }
+.factura .emisor { font-family: var(--mono); font-size: .86rem; color: var(--muted); }
+.factura .emisor b { color: var(--bright); font-size: 1rem; }
+.factura .meta { text-align: right; font-size: .9rem; }
+.factura .meta div { margin-bottom: 2px; }
+.factura .partes { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 22px; }
+.factura .parte h3 { font-family: var(--mono); font-size: .74rem; color: var(--faint); text-transform: uppercase; letter-spacing: .08em; margin-bottom: 6px; }
+.factura .parte p { margin: 0; font-size: .92rem; white-space: pre-line; }
+.factura .totales { margin: 18px 0 0 auto; max-width: 340px; font-size: .95rem; }
+.factura .totales div { display: flex; justify-content: space-between; gap: 16px; padding: 5px 0; border-bottom: 1px solid var(--border-soft); }
+.factura .totales .total { font-weight: 800; color: var(--bright); font-size: 1.08rem; border-bottom: 0; }
+.factura .notas { margin-top: 22px; white-space: pre-line; color: var(--muted); font-size: .9rem; }
+.factura .legal { margin-top: 26px; font-size: .78rem; color: var(--faint); }
+.barra-factura { display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; margin-bottom: 16px; }
+
+@media (max-width: 760px) {
+  .form-grid, .factura .partes { grid-template-columns: 1fr; }
+  .factura .meta { text-align: left; }
+  .linea { grid-template-columns: 1fr 1fr; }
+  .linea .field:first-child { grid-column: 1 / -1; }
+}
+
+@media print {
+  body { background: #fff; color: #000; }
+  .sidebar, .topbar, .overlay, footer, .barra-factura, .no-print { display: none !important; }
+  .layout, .main-col { display: block; }
+  .portal-main { padding: 0; max-width: none; }
+  .factura { border: 0; background: #fff; color: #000; padding: 0; box-shadow: none; }
+  .factura h1, .factura h3, .factura b, .factura .totales .total, .factura .emisor, .factura .notas, .factura .legal,
+  .factura .parte p, .tabla td, .tabla th { color: #000 !important; }
+  .tabla th, .tabla td, .factura .totales div { border-color: #bbb !important; }
+  .tabla tbody tr:hover { background: none; }
+  .badge { color: #000 !important; background: none !important; border-color: #888 !important; }
+  a { color: #000; text-decoration: none; }
+  @page { margin: 16mm; }
+}

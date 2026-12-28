@@ -1,0 +1,118 @@
+// Aplicación Express: sitio estático + API del portal. crearApp() no abre puertos ni
+// lee el entorno, así se puede usar tal cual en los tests.
+import express from 'express';
+import path from 'node:path';
+import { cabecerasSeguridad } from './seguridad.js';
+import { middlewareSesion, protegerCsrf, requiereRol, forwardAuth } from './sesiones.js';
+import { Limitador } from './limitador.js';
+import { ErrorHttp } from './validar.js';
+import { rutasAuth } from './rutas/auth.js';
+import { rutasCliente } from './rutas/cliente.js';
+import { rutasAdmin } from './rutas/admin.js';
+
+const DIR_PUBLICO = path.join(import.meta.dirname, '..', 'public');
+
+export function crearApp({ db, config }) {
+  const app = express();
+  app.disable('x-powered-by');
+  // Detrás de Cloudflare Tunnel + Traefik: req.ip se toma de X-Forwarded-For.
+  app.set('trust proxy', config.trustProxy);
+
+  const limites = {
+    loginIp: new Limitador(config.limites.loginIp),
+    loginEmail: new Limitador(config.limites.loginEmail),
+    enlaces: new Limitador(config.limites.enlaces),
+    claveActual: new Limitador(config.limites.claveActual),
+  };
+
+  // Limpieza periódica de sesiones caducadas y contadores de intentos.
+  const limpieza = setInterval(() => {
+    try {
+      db.prepare('DELETE FROM sesiones WHERE expira_en < ?').run(Date.now());
+      db.prepare('DELETE FROM enlaces WHERE expira_en < ?').run(Date.now() - 30 * 86_400_000);
+    } catch (e) {
+      console.error('[portal] Error en la limpieza periódica:', e.message);
+    }
+    for (const l of Object.values(limites)) l.purgar();
+  }, 10 * 60_000);
+  limpieza.unref();
+  app.locals.detener = () => clearInterval(limpieza);
+
+  app.use(cabecerasSeguridad(config));
+
+  // Healthcheck para Coolify: comprueba también que la base de datos responde.
+  app.get('/healthz', (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try {
+      db.prepare('SELECT 1 AS ok').get();
+      res.json({ ok: true });
+    } catch {
+      res.status(503).json({ ok: false });
+    }
+  });
+
+  // La sesión solo se lee donde hace falta (no en cada CSS o imagen).
+  app.use(['/api', '/portal/admin', '/portal/api'], middlewareSesion(db, config));
+
+  // Forward-auth de Traefik para proteger el panel de Coolify (GET, sin CSRF ni límite de intentos).
+  app.get('/portal/api/forward-auth', forwardAuth(config));
+
+  const api = express.Router();
+  api.use((req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    next();
+  });
+  api.use(protegerCsrf(config));
+  api.use(express.json({ limit: '100kb' }));
+  api.use(rutasAuth({ db, config, limites }));
+  api.use('/cliente', requiereRol('cliente'), rutasCliente({ db, config }));
+  api.use('/admin', requiereRol('admin'), rutasAdmin({ db, config }));
+  api.use((req, res) => res.status(404).json({ error: 'No encontrado.' }));
+  app.use('/api', api);
+
+  // Las páginas del panel de admin solo se sirven a admins (los datos ya están protegidos en la API).
+  app.use('/portal/admin', (req, res, next) => {
+    if (req.usuario?.rol === 'admin') return next();
+    res.redirect(302, '/portal/');
+  });
+
+  app.use(express.static(DIR_PUBLICO, {
+    index: ['index.html'],
+    dotfiles: 'ignore',
+    setHeaders(res, ruta) {
+      if (ruta.endsWith('.html')) res.setHeader('Cache-Control', 'no-cache');
+      else if (ruta.endsWith('.asc')) res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+      else res.setHeader('Cache-Control', 'public, max-age=3600');
+    },
+  }));
+
+  app.use((req, res) => {
+    res.status(404).type('text/plain; charset=utf-8').send('404 — página no encontrada');
+  });
+
+  // Manejador de errores: mensajes de validación al cliente; el resto, genérico y al registro.
+  app.use((err, req, res, next) => {
+    if (res.headersSent) return next(err);
+    let estado = 500;
+    let mensaje = 'Error interno del servidor.';
+    if (err instanceof ErrorHttp) {
+      estado = err.estado;
+      mensaje = err.message;
+    } else if (err?.type === 'entity.parse.failed') {
+      estado = 400;
+      mensaje = 'El cuerpo de la petición no es JSON válido.';
+    } else if (err?.type === 'entity.too.large') {
+      estado = 413;
+      mensaje = 'La petición es demasiado grande.';
+    } else if (Number.isInteger(err?.status) && err.status >= 400 && err.status < 500) {
+      estado = err.status;
+      mensaje = 'Petición no válida.';
+    } else {
+      console.error('[portal]', err);
+    }
+    if (req.originalUrl.startsWith('/api')) return res.status(estado).json({ error: mensaje });
+    res.status(estado).type('text/plain; charset=utf-8').send(mensaje);
+  });
+
+  return app;
+}

@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Factura — furbytes</title>
+<link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/css/estilo.css?v=4">
+<link rel="stylesheet" href="/css/portal.css?v=1">
+</head>
+<body>
+<div class="layout">
+
+  <aside class="sidebar" id="sidebar">
+    <a class="logo" href="/">
+      <svg class="mark" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <g fill="#4d94ff"><ellipse cx="8.2" cy="14.5" rx="2.5" ry="3.3"/><ellipse cx="13" cy="10.2" rx="2.6" ry="3.5"/><ellipse cx="19" cy="10.2" rx="2.6" ry="3.5"/><ellipse cx="23.8" cy="14.5" rx="2.5" ry="3.3"/></g>
+        <path d="M16 15.5c-4.2 0-7.3 2.8-7.3 6.2 0 2.9 2.6 4.3 7.3 4.3s7.3-1.4 7.3-4.3c0-3.4-3.1-6.2-7.3-6.2Z" fill="#e6edf3"/>
+      </svg>
+      <span class="wordmark"><span class="prompt">$</span> ./furbytes<span class="cursor"></span></span>
+    </a>
+    <div class="side-label">portal</div>
+    <nav>
+      <a href="/portal/" id="volver-nav">Volver al portal</a>
+    </nav>
+    <div class="side-foot">
+      <div class="side-user" id="side-user"></div>
+      <button class="btn ghost block" type="button" id="cerrar-sesion">Cerrar sesión</button>
+    </div>
+  </aside>
+  <div class="overlay" id="overlay"></div>
+
+  <div class="main-col">
+    <header class="topbar">
+      <button class="burger" aria-label="Abrir menú">☰</button>
+      <a class="logo-sm" href="/">
+        <svg class="mark" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <g fill="#4d94ff"><ellipse cx="8.2" cy="14.5" rx="2.5" ry="3.3"/><ellipse cx="13" cy="10.2" rx="2.6" ry="3.5"/><ellipse cx="19" cy="10.2" rx="2.6" ry="3.5"/><ellipse cx="23.8" cy="14.5" rx="2.5" ry="3.3"/></g>
+        <path d="M16 15.5c-4.2 0-7.3 2.8-7.3 6.2 0 2.9 2.6 4.3 7.3 4.3s7.3-1.4 7.3-4.3c0-3.4-3.1-6.2-7.3-6.2Z" fill="#e6edf3"/>
+      </svg>
+        <span>./furbytes</span>
+      </a>
+      <span class="crumb"><span class="green">furbytes</span>@xyz:~$ cat factura</span>
+      <span class="spacer"></span>
+      <a class="btn ghost" href="/">Volver a la web</a>
+    </header>
+
+    <main class="wrap portal-main" id="vista" aria-live="polite">
+      <p class="vacio">Cargando…</p>
+    </main>
+
+    <footer>
+      <div class="wrap">
+        <p class="copy">© 2026 furbytes · área de clientes · <a href="/contacto.html">contacto</a></p>
+      </div>
+    </footer>
+  </div>
+</div>
+<script src="/js/menu.js"></script>
+<script type="module" src="/portal/js/factura.js"></script>
+</body>
+</html>

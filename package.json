@@ -1,0 +1,19 @@
+{
+  "name": "furbytes-web",
+  "version": "2.0.0",
+  "private": true,
+  "description": "furbytes.xyz: portfolio estático + portal de clientes con panel de administración",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning server/index.js",
+    "dev": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env --watch server/index.js",
+    "crear-admin": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env server/crear-admin.js",
+    "test": "node --disable-warning=ExperimentalWarning --test \"test/**/*.test.js\""
+  },
+  "dependencies": {
+    "express": "^5.1.0"
+  }
+}

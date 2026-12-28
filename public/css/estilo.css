@@ -304,3 +304,13 @@ footer .copy { color: var(--faint); font-family: var(--mono); font-size: .78rem;
 .gpg pre { margin: 12px 0 0; padding: 14px 16px; background: var(--bg-deep); border: 1px solid var(--border-soft); border-radius: var(--radius-s); font-family: var(--mono); font-size: .74rem; color: var(--muted); overflow-x: auto; max-height: 220px; }
 .gpg .fp { font-family: var(--mono); color: var(--bright); font-size: .92rem; letter-spacing: .02em; word-break: break-word; }
 @media (max-width: 760px) { .cards.four { grid-template-columns: 1fr; } }
+
+/* ---------- Sin estilos inline (la CSP no los permite) ---------- */
+.pbar .fill.w90 { width: 90%; } .pbar .fill.w85 { width: 85%; } .pbar .fill.w80 { width: 80%; }
+.pbar .fill.w75 { width: 75%; } .pbar .fill.w70 { width: 70%; }
+.cta { padding: 44px 26px; }
+.cta h2 { margin-bottom: .3em; }
+.cta p.muted { max-width: 52ch; margin: 0 auto 22px; }
+.cta .hero-actions { justify-content: center; }
+.gpg .hero-actions { margin-top: 14px; }
+footer .f-about { max-width: 32ch; }
