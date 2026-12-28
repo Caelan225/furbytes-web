@@ -55,7 +55,7 @@ describe('registro público', () => {
   });
 
   test('GET /api/registro indica si está abierto', async () => {
-    assert.deepEqual((await t.nuevoCliente().get('/api/registro')).datos, { abierto: true });
+    assert.deepEqual((await t.nuevoCliente().get('/api/registro')).datos, { abierto: true, verificacion: false });
   });
 });
 
@@ -76,7 +76,7 @@ describe('registro: límites y cierre', () => {
   test('REGISTRO_ABIERTO=0: 403 y no crea la cuenta', async () => {
     const t = await montar({ REGISTRO_ABIERTO: '0' });
     try {
-      assert.deepEqual((await t.nuevoCliente().get('/api/registro')).datos, { abierto: false });
+      assert.deepEqual((await t.nuevoCliente().get('/api/registro')).datos, { abierto: false, verificacion: false });
       const r = await t.nuevoCliente().post('/api/registro', { nombre: 'A', email: 'cerrado@ejemplo.com', password: CLAVE });
       assert.equal(r.estado, 403);
       assert.equal(t.db.prepare('SELECT COUNT(*) AS n FROM usuarios').get().n, 0);
