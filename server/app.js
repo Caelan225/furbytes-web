@@ -9,10 +9,12 @@ import { ErrorHttp } from './validar.js';
 import { rutasAuth } from './rutas/auth.js';
 import { rutasCliente } from './rutas/cliente.js';
 import { rutasAdmin } from './rutas/admin.js';
+import { crearCorreo } from './correo.js';
+import { revisarVencimientos } from './avisos.js';
 
 const DIR_PUBLICO = path.join(import.meta.dirname, '..', 'public');
 
-export function crearApp({ db, config }) {
+export function crearApp({ db, config, correo = crearCorreo(config) }) {
   const app = express();
   app.disable('x-powered-by');
   // Detrás de Cloudflare Tunnel + Traefik: req.ip se toma de X-Forwarded-For.
@@ -24,6 +26,8 @@ export function crearApp({ db, config }) {
     enlaces: new Limitador(config.limites.enlaces),
     claveActual: new Limitador(config.limites.claveActual),
     registroIp: new Limitador(config.limites.registroIp),
+    correoIp: new Limitador(config.limites.correoIp),
+    correoEmail: new Limitador(config.limites.correoEmail),
   };
 
   // Limpieza periódica de sesiones caducadas y contadores de intentos.
@@ -37,7 +41,21 @@ export function crearApp({ db, config }) {
     for (const l of Object.values(limites)) l.purgar();
   }, 10 * 60_000);
   limpieza.unref();
-  app.locals.detener = () => clearInterval(limpieza);
+  // Recordatorios de vencimiento: se revisan cada hora (cada factura recibe cada aviso una sola vez).
+  const recordatorios = setInterval(() => {
+    if (!correo.configurado) return;
+    try {
+      revisarVencimientos({ db, config, correo });
+    } catch (e) {
+      console.error('[portal] Error al revisar vencimientos:', e.message);
+    }
+  }, 60 * 60_000);
+  recordatorios.unref();
+  app.locals.correo = correo;
+  app.locals.detener = () => {
+    clearInterval(limpieza);
+    clearInterval(recordatorios);
+  };
 
   app.use(cabecerasSeguridad(config));
 
@@ -65,9 +83,9 @@ export function crearApp({ db, config }) {
   });
   api.use(protegerCsrf(config));
   api.use(express.json({ limit: '100kb' }));
-  api.use(rutasAuth({ db, config, limites }));
+  api.use(rutasAuth({ db, config, limites, correo }));
   api.use('/cliente', requiereRol('cliente'), rutasCliente({ db, config }));
-  api.use('/admin', requiereRol('admin'), rutasAdmin({ db, config }));
+  api.use('/admin', requiereRol('admin'), rutasAdmin({ db, config, correo }));
   api.use((req, res) => res.status(404).json({ error: 'No encontrado.' }));
   app.use('/api', api);
 

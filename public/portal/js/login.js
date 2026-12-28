@@ -4,6 +4,7 @@ import { api, cargarSesion, mensaje } from './comun.js';
 
 const form = document.getElementById('form-login');
 const msg = document.getElementById('msg');
+const reenviar = document.getElementById('reenviar');
 const next = new URLSearchParams(location.search).get('next') || '';
 
 function destino(usuario, redireccion) {
@@ -35,5 +36,20 @@ form.addEventListener('submit', async (e) => {
     mensaje(msg, error.message);
     form.password.value = '';
     boton.disabled = false;
+    reenviar.classList.toggle('oculto', error.estado !== 403);
+    reenviar.dataset.email = email;
+  }
+});
+
+reenviar.addEventListener('click', async () => {
+  reenviar.disabled = true;
+  try {
+    await api('POST', '/api/registro/reenviar', { email: reenviar.dataset.email || form.email.value.trim() });
+    mensaje(msg, 'Si la cuenta está pendiente de confirmar, te llegará un enlace nuevo en unos minutos.', 'ok');
+    reenviar.classList.add('oculto');
+  } catch (error) {
+    mensaje(msg, error.message);
+  } finally {
+    reenviar.disabled = false;
   }
 });

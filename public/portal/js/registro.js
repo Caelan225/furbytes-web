@@ -28,7 +28,13 @@ form.addEventListener('submit', async (e) => {
   boton.disabled = true;
   mensaje(msg, 'Creando cuenta…', 'ok');
   try {
-    await api('POST', '/api/registro', { nombre, email, password });
+    const r = await api('POST', '/api/registro', { nombre, email, password });
+    if (r.verificar) {
+      for (const campo of form.querySelectorAll('.field')) campo.classList.add('oculto');
+      boton.classList.add('oculto');
+      mensaje(msg, `Cuenta creada. Te enviamos un correo a ${r.email} con un enlace para confirmarla (revisa también spam). Después podrás iniciar sesión.`, 'ok');
+      return;
+    }
     mensaje(msg, 'Cuenta creada.', 'ok');
     location.replace('/portal/panel.html');
   } catch (error) {

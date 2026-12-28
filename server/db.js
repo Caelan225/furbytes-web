@@ -107,6 +107,27 @@ const MIGRACIONES = [
   );
   CREATE INDEX pagos_factura ON pagos(factura_id);
   `,
+  // 2: verificación de correo, enlaces de verificación y control de recordatorios de facturas.
+  `
+  ALTER TABLE usuarios ADD COLUMN verificado INTEGER NOT NULL DEFAULT 1 CHECK (verificado IN (0,1));
+
+  CREATE TABLE enlaces_nuevo (
+    id         INTEGER PRIMARY KEY,
+    usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+    tipo       TEXT NOT NULL CHECK (tipo IN ('invitacion','restablecer','verificacion')),
+    token_hash TEXT NOT NULL UNIQUE,
+    expira_en  INTEGER NOT NULL,
+    usado_en   INTEGER,
+    creado_en  INTEGER NOT NULL
+  );
+  INSERT INTO enlaces_nuevo SELECT id, usuario_id, tipo, token_hash, expira_en, usado_en, creado_en FROM enlaces;
+  DROP TABLE enlaces;
+  ALTER TABLE enlaces_nuevo RENAME TO enlaces;
+  CREATE INDEX enlaces_usuario ON enlaces(usuario_id);
+
+  ALTER TABLE facturas ADD COLUMN aviso_previo_en TEXT;
+  ALTER TABLE facturas ADD COLUMN aviso_vencida_en TEXT;
+  `,
 ];
 
 export function abrirDb(ruta) {

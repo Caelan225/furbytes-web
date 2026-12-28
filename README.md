@@ -95,6 +95,15 @@ El TLS termina en Cloudflare. Desde ahí el tráfico viaja por Cloudflare Tunnel
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | *(vacío)* | Primer admin: solo se usan en el arranque si **no existe ningún admin** |
 | `REGISTRO_ABIERTO` | `1` | `0` desactiva el registro público en `/portal/registro.html` (las cuentas solo las crea el admin) |
 | `REGISTRO_MAX_IP` | `5` | Registros permitidos por IP cada hora |
+| `SMTP_HOST` | — | Servidor SMTP. Sin él (o sin `SMTP_PASS`) no se envían correos y el registro no pide confirmación. Resend: `smtp.resend.com` |
+| `SMTP_PORT` | `465` | Puerto (465 = TLS directo; 587 = STARTTLS) |
+| `SMTP_USER` | `resend` | Usuario SMTP |
+| `SMTP_PASS` | — | Contraseña SMTP (en Resend, la API key). Márcala como secreta en Coolify |
+| `SMTP_FROM` | `furbytes <no-responder@furbytes.xyz>` | Remitente (el dominio debe estar verificado en el proveedor) |
+| `SMTP_REPLY_TO` | — | Dirección a la que llegan las respuestas, opcional |
+| `VERIFY_HOURS` | `48` | Validez del enlace de confirmación de correo |
+| `RECORDATORIO_DIAS` | `3` | Días antes del vencimiento para el recordatorio (0 = solo aviso de vencida) |
+| `CORREO_MAX_IP` | `10` | Peticiones de "olvidé mi contraseña" o reenvío por IP cada hora |
 
 ## Primer administrador
 

@@ -108,7 +108,7 @@ export function borrarPago(db, pagoId) {
 // así no llega a los registros del servidor ni a la cabecera Referer.
 export function crearEnlace(db, config, req, usuarioId, tipo) {
   const token = tokenAleatorio();
-  const horas = tipo === 'invitacion' ? config.invitacionHoras : config.restablecerHoras;
+  const horas = { invitacion: config.invitacionHoras, restablecer: config.restablecerHoras, verificacion: config.verificacionHoras }[tipo];
   const ahora = Date.now();
   const expira = ahora + horas * 3_600_000;
   transaccion(db, () => {
@@ -116,7 +116,8 @@ export function crearEnlace(db, config, req, usuarioId, tipo) {
     db.prepare('INSERT INTO enlaces (usuario_id, tipo, token_hash, expira_en, creado_en) VALUES (?, ?, ?, ?, ?)')
       .run(usuarioId, tipo, sha256(token), expira, ahora);
   });
-  return { tipo, url: `${config.publicUrl}/portal/clave.html#${tipo}=${token}`, expira_en: new Date(expira).toISOString() };
+  const pagina = tipo === 'verificacion' ? 'verificar.html' : 'clave.html';
+  return { tipo, horas, url: `${config.publicUrl}/portal/${pagina}#${tipo}=${token}`, expira_en: new Date(expira).toISOString() };
 }
 
 // Busca un enlace vigente por su token. Devuelve null si no existe, se usó o caducó.

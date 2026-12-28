@@ -26,12 +26,12 @@ async function accion(msg, fn, { exito = null, recargar = true } = {}) {
   }
 }
 
-function cajaEnlace(enlaceGenerado) {
+function cajaEnlace(enlaceGenerado, correoEnviado = false) {
   const texto = el('div', { class: 'enlace-generado' }, enlaceGenerado.url);
   const aviso = el('span', { class: 'hint' });
   return el('div', {},
     el('p', { class: 'hint' },
-      `${enlaceGenerado.tipo === 'invitacion' ? 'Enlace de invitación' : 'Enlace para restablecer la contraseña'} · de un solo uso · caduca el ${new Date(enlaceGenerado.expira_en).toLocaleString('es-CL')}. Envíaselo al cliente por un canal de confianza.`),
+      `${enlaceGenerado.tipo === 'invitacion' ? 'Enlace de invitación' : 'Enlace para restablecer la contraseña'} · de un solo uso · caduca el ${new Date(enlaceGenerado.expira_en).toLocaleString('es-CL')}. ${correoEnviado ? 'También se lo enviamos por correo.' : 'Envíaselo al cliente por un canal de confianza.'}`),
     texto,
     el('div', { class: 'acciones' },
       boton('Copiar enlace', 'ghost sm', async () => {
@@ -124,7 +124,7 @@ async function vistaClientes(sub) {
       alGuardar: async (datos, msg) => {
         const r = await api('POST', '/api/admin/clientes', datos);
         msg.replaceChildren();
-        zonaNuevo.replaceChildren(panel(`Cliente creado: ${r.cliente.email}`, cajaEnlace(r.enlace),
+        zonaNuevo.replaceChildren(panel(`Cliente creado: ${r.cliente.email}`, cajaEnlace(r.enlace, r.correo_enviado),
           el('div', { class: 'acciones' }, enlace(`#cliente/${r.cliente.id}`, 'Ir a la ficha del cliente →'))));
       },
     })));
@@ -149,7 +149,7 @@ async function vistaCliente(idCliente) {
   const zonaEnlace = el('div');
   const generar = (tipo) => accion(msgEnlace, async () => {
     const r = await api('POST', `/api/admin/clientes/${c.id}/enlace`, { tipo });
-    zonaEnlace.replaceChildren(cajaEnlace(r.enlace));
+    zonaEnlace.replaceChildren(cajaEnlace(r.enlace, r.correo_enviado));
     msgEnlace.textContent = '';
   }, { recargar: false });
 

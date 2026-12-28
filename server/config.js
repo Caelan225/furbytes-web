@@ -60,6 +60,18 @@ export function leerConfig(env = process.env) {
     sesionHoras: numero(env.SESSION_HOURS, 12, { min: 1 }),
     invitacionHoras: numero(env.INVITE_HOURS, 168, { min: 1 }),
     restablecerHoras: numero(env.RESET_HOURS, 24, { min: 1 }),
+    verificacionHoras: numero(env.VERIFY_HOURS, 48, { min: 1 }),
+    // Días de antelación del recordatorio de vencimiento (0 = sin recordatorio previo).
+    recordatorioDias: numero(env.RECORDATORIO_DIAS, 3, { min: 0 }),
+    // SMTP (Resend: host smtp.resend.com, puerto 465, usuario "resend", contraseña = API key).
+    smtp: {
+      host: env.SMTP_HOST || '',
+      port: numero(env.SMTP_PORT, 465, { min: 1 }),
+      user: env.SMTP_USER || 'resend',
+      pass: env.SMTP_PASS || '',
+      from: env.SMTP_FROM || 'furbytes <no-responder@furbytes.xyz>',
+      replyTo: env.SMTP_REPLY_TO || '',
+    },
     zona: env.ZONA_HORARIA || 'America/Santiago',
     facturaInicial: numero(env.FACTURA_INICIAL, 1, { min: 1 }),
     limites: {
@@ -68,6 +80,8 @@ export function leerConfig(env = process.env) {
       enlaces: { max: 20, ventanaMin: 15 },
       claveActual: { max: 5, ventanaMin: 15 },
       registroIp: { max: numero(env.REGISTRO_MAX_IP, 5, { min: 1 }), ventanaMin: 60 },
+      correoIp: { max: numero(env.CORREO_MAX_IP, 10, { min: 1 }), ventanaMin: 60 },
+      correoEmail: { max: 3, ventanaMin: 60 },
     },
     emisor: {
       nombre: env.EMISOR_NOMBRE || 'furbytes',

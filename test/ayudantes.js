@@ -6,10 +6,10 @@ import { hashClave } from '../server/seguridad.js';
 
 export const CLAVE = 'una-clave-de-prueba-larga';
 
-export async function montar(env = {}) {
+export async function montar(env = {}, { correo } = {}) {
   const config = leerConfig({ COOKIE_SECURE: 'false', DB_PATH: ':memory:', PUBLIC_URL: 'https://www.furbytes.xyz', ...env });
   const db = abrirDb(':memory:');
-  const app = crearApp({ db, config });
+  const app = crearApp(correo ? { db, config, correo } : { db, config });
   const servidor = await new Promise((resolve) => {
     const s = app.listen(0, '127.0.0.1', () => resolve(s));
   });

@@ -11,11 +11,23 @@ import {
 } from '../validar.js';
 import { transaccion, AHORA_SQL } from '../db.js';
 import { borrarSesionesDe } from '../sesiones.js';
+import { avisarFacturaEmitida, avisarPago } from '../avisos.js';
+import { correoInvitacion, correoRestablecer } from '../plantillas-correo.js';
 
 const IMPORTE_MAXIMO = 1e15; // centésimas; muy por debajo de Number.MAX_SAFE_INTEGER
 
-export function rutasAdmin({ db, config }) {
+export function rutasAdmin({ db, config, correo }) {
   const r = express.Router();
+  const ctx = { db, config, correo };
+
+  // Envía el enlace de invitación o restablecimiento al cliente. Devuelve si se intentó enviar.
+  function enviarEnlace(usuarioId, enlace) {
+    if (!correo.configurado) return false;
+    const u = db.prepare('SELECT email, nombre FROM usuarios WHERE id = ?').get(usuarioId);
+    const plantilla = enlace.tipo === 'invitacion' ? correoInvitacion : correoRestablecer;
+    correo.enviar({ para: u.email, ...plantilla({ nombre: u.nombre, url: enlace.url, horas: enlace.horas }, config) });
+    return true;
+  }
   const hoy = () => hoyISO(config.zona);
   const noEncontrado = (que) => new ErrorHttp(404, `${que} no encontrado.`);
 
@@ -93,7 +105,8 @@ export function rutasAdmin({ db, config }) {
       const id = Number(ins.lastInsertRowid);
       return { id, enlace: crearEnlace(db, config, req, id, 'invitacion') };
     });
-    res.status(201).json({ cliente: obtenerCliente(resultado.id), enlace: resultado.enlace });
+    const correoEnviado = enviarEnlace(resultado.id, resultado.enlace);
+    res.status(201).json({ cliente: obtenerCliente(resultado.id), enlace: resultado.enlace, correo_enviado: correoEnviado });
   });
 
   r.get('/clientes/:id', (req, res) => {
@@ -142,7 +155,8 @@ export function rutasAdmin({ db, config }) {
     const cliente = obtenerCliente(id);
     if (!cliente.activo) throw new ErrorHttp(409, 'El cliente está desactivado.');
     const tipo = opcion(req.body?.tipo, 'Tipo de enlace', ['invitacion', 'restablecer']);
-    res.status(201).json({ enlace: crearEnlace(db, config, req, id, tipo) });
+    const enlace = crearEnlace(db, config, req, id, tipo);
+    res.status(201).json({ enlace, correo_enviado: enviarEnlace(id, enlace) });
   });
 
   // ------------------------------------------------------------------ servicios
@@ -246,6 +260,9 @@ export function rutasAdmin({ db, config }) {
       const max = db.prepare('SELECT MAX(numero) AS m FROM facturas').get().m;
       const numero = max == null ? config.facturaInicial : Math.max(Number(max) + 1, config.facturaInicial);
       db.prepare(`UPDATE facturas SET estado = 'pendiente', numero = ?, actualizado_en = ${AHORA_SQL} WHERE id = ?`).run(numero, facturaId);
+      // Si ya vence dentro del plazo del recordatorio, no se manda otro aviso además del de emisión.
+      db.prepare(`UPDATE facturas SET aviso_previo_en = ? WHERE id = ? AND fecha_vencimiento <= date(?, ?)`)
+        .run(hoy(), facturaId, hoy(), `+${config.recordatorioDias} days`);
     });
   }
 
@@ -280,6 +297,7 @@ export function rutasAdmin({ db, config }) {
       if (b.emitir === true) emitir(nuevo);
       return nuevo;
     });
+    if (b.emitir === true) avisarFacturaEmitida(ctx, id);
     res.status(201).json({ factura: detalle(id) });
   });
 
@@ -305,16 +323,22 @@ export function rutasAdmin({ db, config }) {
       const vencimiento = fecha(b.fecha_vencimiento, 'Vencimiento', { requerido: true });
       if (vencimiento < f.fecha_emision) throw new ErrorHttp(400, 'El vencimiento no puede ser anterior a la emisión.');
       const notas = texto(b.notas, 'Notas', { max: 2000, multilinea: true });
-      db.prepare(`UPDATE facturas SET fecha_vencimiento = ?, notas = ?, actualizado_en = ${AHORA_SQL} WHERE id = ?`).run(vencimiento, notas, id);
+      // Si cambia el vencimiento, los recordatorios vuelven a enviarse según la nueva fecha.
+      db.prepare(`UPDATE facturas SET fecha_vencimiento = ?, notas = ?,
+        aviso_previo_en = CASE WHEN fecha_vencimiento <> ? THEN NULL ELSE aviso_previo_en END,
+        aviso_vencida_en = CASE WHEN fecha_vencimiento <> ? THEN NULL ELSE aviso_vencida_en END,
+        actualizado_en = ${AHORA_SQL} WHERE id = ?`).run(vencimiento, notas, vencimiento, vencimiento, id);
     } else {
       throw new ErrorHttp(409, 'Una factura pagada o anulada no se puede modificar.');
     }
+    if (f.estado === 'borrador' && b.emitir === true) avisarFacturaEmitida(ctx, id);
     res.json({ factura: detalle(id) });
   });
 
   r.post('/facturas/:id/emitir', (req, res) => {
     const id = validarId(req.params.id, 'Factura');
     emitir(id);
+    avisarFacturaEmitida(ctx, id);
     res.json({ factura: detalle(id) });
   });
 
@@ -342,6 +366,7 @@ export function rutasAdmin({ db, config }) {
       if (saldo > 0) registrarPago(db, { facturaId: id, ...datos, importe: saldo });
       else db.prepare(`UPDATE facturas SET estado = 'pagada', pagada_en = ?, actualizado_en = ${AHORA_SQL} WHERE id = ?`).run(datos.fecha, id);
     });
+    if (saldo > 0) avisarPago(ctx, id, saldo);
     res.json({ factura: detalle(id) });
   });
 
@@ -378,6 +403,7 @@ export function rutasAdmin({ db, config }) {
     if (!f) throw noEncontrado('Factura');
     const datos = validarPago(b, f);
     const id = registrarPago(db, { facturaId, ...datos });
+    avisarPago(ctx, facturaId, datos.importe);
     res.status(201).json({ id, factura: detalle(facturaId) });
   });
 

@@ -113,3 +113,5 @@ table.tabla { width: 100%; border-collapse: collapse; font-size: .92rem; }
   @page { margin: 16mm; }
 }
 .auth label .muted { color: var(--muted); font-weight: 400; }
+
+.auth .alt.olvido { text-align: right; margin: -6px 0 10px; font-size: 13px; }
