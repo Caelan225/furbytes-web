@@ -148,8 +148,8 @@ export function forwardAuth(config) {
       return res.status(200).end();
     }
     // Detrás de Cloudflare Tunnel X-Forwarded-Proto puede valer "http" aunque el visitante use
-    // HTTPS: con cookies seguras el destino se construye siempre con https.
-    const proto = config.cookieSegura ? 'https' : (req.get('x-forwarded-proto') || 'http').split(',')[0].trim();
+    // HTTPS. Se usa el protocolo de PUBLIC_URL (https en producción), nunca X-Forwarded-Proto.
+    const proto = new URL(config.publicUrl).protocol.replace(':', '');
     const host = (req.get('x-forwarded-host') || '').split(',')[0].trim();
     const uri = req.get('x-forwarded-uri') || '/';
     const original = host ? validarNext(`${proto}://${host}${uri.startsWith('/') ? uri : `/${uri}`}`, config) : null;
