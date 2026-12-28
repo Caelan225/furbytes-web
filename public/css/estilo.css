@@ -314,3 +314,7 @@ footer .copy { color: var(--faint); font-family: var(--mono); font-size: .78rem;
 .cta .hero-actions { justify-content: center; }
 .gpg .hero-actions { margin-top: 14px; }
 footer .f-about { max-width: 32ch; }
+
+/* Botones de cuenta en la barra superior (en móvil quedan en el menú lateral) */
+.topbar .btn + .btn { margin-left: 8px; }
+@media (max-width: 640px) { .topbar .btn.cuenta { display: none; } }

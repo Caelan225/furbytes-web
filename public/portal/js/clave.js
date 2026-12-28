@@ -22,7 +22,7 @@ async function iniciar() {
     await cargarSesion(); // obtiene el token CSRF si ya hay otra sesión abierta
     const r = await api('POST', '/api/clave/token', { token });
     titulo.textContent = r.tipo === 'invitacion' ? 'Bienvenido: elige tu contraseña' : 'Restablece tu contraseña';
-    subtitulo.textContent = 'Después podrás entrar al área de clientes con tu correo y esta contraseña.';
+    subtitulo.textContent = 'Después podrás entrar a tu cuenta con tu correo y esta contraseña.';
     form.querySelector('#email').value = r.email;
     campos.classList.remove('oculto');
     enviar.classList.remove('oculto');

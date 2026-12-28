@@ -23,6 +23,7 @@ export function crearApp({ db, config }) {
     loginEmail: new Limitador(config.limites.loginEmail),
     enlaces: new Limitador(config.limites.enlaces),
     claveActual: new Limitador(config.limites.claveActual),
+    registroIp: new Limitador(config.limites.registroIp),
   };
 
   // Limpieza periódica de sesiones caducadas y contadores de intentos.

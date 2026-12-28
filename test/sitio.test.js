@@ -26,7 +26,8 @@ describe('sitio estático y cabeceras', () => {
   test('portada y contacto se sirven como antes', async () => {
     const inicio = await t.nuevoCliente().get('/');
     assert.match(inicio.datos, /furbytes — desarrollador de software/);
-    assert.match(inicio.datos, /Área de clientes/);
+    assert.match(inicio.datos, /Iniciar sesión/);
+    assert.match(inicio.datos, /\/portal\/registro.html/);
     const contacto = await t.nuevoCliente().get('/contacto.html');
     assert.match(contacto.datos, /Contacto — furbytes/);
     const gpg = await t.nuevoCliente().get('/gpg.asc');

@@ -93,6 +93,8 @@ El TLS termina en Cloudflare. Desde ahí el tráfico viaja por Cloudflare Tunnel
 | `EMISOR_NOMBRE`, `EMISOR_RUT`, `EMISOR_CORREO`, `EMISOR_WEB`, `EMISOR_DIRECCION` | `furbytes`, —, `xnicolasvegacl@proton.me`, `furbytes.xyz`, — | Datos del emisor en la factura |
 | `NOTA_FACTURA` | aviso de documento no tributario | Pie de las facturas |
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | *(vacío)* | Primer admin: solo se usan en el arranque si **no existe ningún admin** |
+| `REGISTRO_ABIERTO` | `1` | `0` desactiva el registro público en `/portal/registro.html` (las cuentas solo las crea el admin) |
+| `REGISTRO_MAX_IP` | `5` | Registros permitidos por IP cada hora |
 
 ## Primer administrador
 

@@ -112,3 +112,4 @@ table.tabla { width: 100%; border-collapse: collapse; font-size: .92rem; }
   a { color: #000; text-decoration: none; }
   @page { margin: 16mm; }
 }
+.auth label .muted { color: var(--muted); font-weight: 400; }

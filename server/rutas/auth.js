@@ -2,7 +2,7 @@
 import express from 'express';
 import { hashClave, verificarClave, tokenAleatorio, ipCliente } from '../seguridad.js';
 import { crearSesion, borrarSesion, borrarSesionesDe, opcionesCookie, requiereSesion, validarNext } from '../sesiones.js';
-import { ErrorHttp, claveNueva } from '../validar.js';
+import { ErrorHttp, claveNueva, texto, email as validarEmail } from '../validar.js';
 import { usuarioPublico, enlaceVigente } from '../repositorio.js';
 import { transaccion, AHORA_SQL } from '../db.js';
 
@@ -51,6 +51,35 @@ export function rutasAuth({ db, config, limites }) {
     // Solo un admin vuelve a "next" (p. ej. el panel de Coolify protegido con forward-auth).
     const redireccion = u.rol === 'admin' ? validarNext(b.next, config) : null;
     res.json({ usuario: usuarioPublico(u), csrf, redireccion });
+  });
+
+  // Registro público: crea una cuenta de cliente y deja la sesión iniciada.
+  r.get('/registro', (req, res) => res.json({ abierto: config.registroAbierto }));
+
+  r.post('/registro', async (req, res) => {
+    if (!config.registroAbierto) throw new ErrorHttp(403, 'El registro está cerrado. Escríbeme y te creo una cuenta.');
+    const ip = ipCliente(req, config);
+    if (limites.registroIp.bloqueado(ip)) throw demasiados(res, limites.registroIp, ip);
+    // Cada intento cuenta, salga bien o mal: limita la creación masiva de cuentas.
+    limites.registroIp.fallo(ip);
+    const b = req.body ?? {};
+    const nombre = texto(b.nombre, 'Nombre', { max: 120, requerido: true });
+    const correo = validarEmail(b.email);
+    const clave = claveNueva(b.password);
+    const hash = await hashClave(clave);
+    let id;
+    try {
+      id = Number(db.prepare("INSERT INTO usuarios (email, rol, nombre, clave_hash) VALUES (?, 'cliente', ?, ?)")
+        .run(correo, nombre, hash).lastInsertRowid);
+    } catch (e) {
+      if (/UNIQUE/i.test(String(e?.message))) throw new ErrorHttp(409, 'Ya existe una cuenta con ese correo. Inicia sesión.');
+      throw e;
+    }
+    if (req.sesion) borrarSesion(db, req.sesion.id);
+    const { token, csrf } = crearSesion(db, config, id, req);
+    res.cookie(config.cookieNombre, token, { ...opcionesCookie(config), maxAge: config.sesionHoras * 3_600_000 });
+    const u = db.prepare('SELECT id, email, rol, nombre FROM usuarios WHERE id = ?').get(id);
+    res.status(201).json({ usuario: usuarioPublico(u), csrf });
   });
 
   r.post('/logout', (req, res) => {

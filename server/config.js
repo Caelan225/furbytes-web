@@ -67,6 +67,7 @@ export function leerConfig(env = process.env) {
       loginEmail: { max: numero(env.LOGIN_MAX_EMAIL, 5, { min: 1 }), ventanaMin: 15 },
       enlaces: { max: 20, ventanaMin: 15 },
       claveActual: { max: 5, ventanaMin: 15 },
+      registroIp: { max: numero(env.REGISTRO_MAX_IP, 5, { min: 1 }), ventanaMin: 60 },
     },
     emisor: {
       nombre: env.EMISOR_NOMBRE || 'furbytes',
@@ -76,6 +77,8 @@ export function leerConfig(env = process.env) {
       direccion: env.EMISOR_DIRECCION || '',
       nota: env.NOTA_FACTURA ?? 'Documento de cobro. No constituye un documento tributario electrónico (SII).',
     },
+    // Registro público de clientes (REGISTRO_ABIERTO=0 lo desactiva).
+    registroAbierto: env.REGISTRO_ABIERTO !== '0',
     adminEmail: env.ADMIN_EMAIL || '',
     adminPassword: env.ADMIN_PASSWORD || '',
   };
