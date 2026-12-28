@@ -318,26 +318,3 @@ footer .f-about { max-width: 32ch; }
 /* Botones de cuenta en la barra superior (en móvil quedan en el menú lateral) */
 .topbar .btn + .btn { margin-left: 8px; }
 @media (max-width: 640px) { .topbar .btn.cuenta { display: none; } }
-
-
-/* módulos de plataforma a medida (sección Servicios) */
-.modulos { margin-top: 16px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: clamp(18px, 3vw, 26px); }
-.modulos .phead { font-family: var(--mono); font-size: .78rem; color: var(--accent); margin-bottom: 14px; }
-.mod-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
-.mod { background: var(--bg); border: 1px solid var(--border-soft); border-radius: var(--radius-s); padding: 14px 16px; }
-.mod h4 { font-size: .98rem; margin: 0 0 4px; }
-.mod h4::before { content: "› "; font-family: var(--mono); color: var(--green); }
-.mod p { margin: 0; color: var(--muted); font-size: .88rem; }
-@media (max-width: 1000px) { .mod-grid { grid-template-columns: repeat(2, 1fr); } }
-@media (max-width: 640px) { .mod-grid { grid-template-columns: 1fr; } }
-
-/* módulos de plataforma a medida (sección Servicios) */
-.modulos { margin-top: 16px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: clamp(18px, 3vw, 26px); }
-.modulos .phead { font-family: var(--mono); font-size: .78rem; color: var(--accent); margin-bottom: 14px; }
-.mod-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
-.mod { background: var(--bg); border: 1px solid var(--border-soft); border-radius: var(--radius-s); padding: 14px 16px; }
-.mod h4 { font-size: .98rem; margin: 0 0 4px; }
-.mod h4::before { content: "› "; font-family: var(--mono); color: var(--green); }
-.mod p { margin: 0; color: var(--muted); font-size: .88rem; }
-@media (max-width: 1000px) { .mod-grid { grid-template-columns: repeat(2, 1fr); } }
-@media (max-width: 640px) { .mod-grid { grid-template-columns: 1fr; } }
