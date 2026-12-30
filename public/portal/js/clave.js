@@ -1,5 +1,5 @@
 // Elegir contraseña desde un enlace de invitación (#invitacion=TOKEN) o de restablecimiento (#restablecer=TOKEN).
-import { api, cargarSesion, mensaje } from './comun.js';
+import { api, cargarSesion, mensaje } from './comun.js?v=11';
 
 const form = document.getElementById('form-clave');
 const msg = document.getElementById('msg');

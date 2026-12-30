@@ -1,6 +1,6 @@
 // "Olvidé mi contraseña": pide un enlace de restablecimiento por correo.
 // La respuesta es la misma exista o no la cuenta (no revela qué correos están registrados).
-import { api, cargarSesion, mensaje } from './comun.js';
+import { api, cargarSesion, mensaje } from './comun.js?v=11';
 
 const form = document.getElementById('form-olvido');
 const msg = document.getElementById('msg');

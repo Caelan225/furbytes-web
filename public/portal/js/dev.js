@@ -2,7 +2,7 @@
 import {
   api, exigirSesion, activarCerrarSesion, el, campo, leerFormulario, mensaje, tabla, cabecera, tarjeta, panel,
   dinero, importes, fecha, etiqueta, errorEnVista, marcarNav, formularioClave, pasosCaso, hiloMensajes, listaEnlaces, fechaHora, diaLocal,
-} from './comun.js';
+} from './comun.js?v=11';
 
 const vista = document.getElementById('vista');
 

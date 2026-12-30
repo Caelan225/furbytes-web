@@ -104,7 +104,8 @@ export function crearApp({ db, config, correo = crearCorreo(config) }) {
     index: ['index.html'],
     dotfiles: 'ignore',
     setHeaders(res, ruta) {
-      if (ruta.endsWith('.html')) res.setHeader('Cache-Control', 'no-cache');
+      // HTML, JS y CSS se revalidan siempre (ETag): así un módulo nuevo nunca convive con uno viejo en caché.
+      if (/\.(html|js|mjs|css)$/.test(ruta)) res.setHeader('Cache-Control', 'no-cache');
       else if (ruta.endsWith('.asc')) res.setHeader('Content-Type', 'text/plain; charset=utf-8');
       else res.setHeader('Cache-Control', 'public, max-age=3600');
     },

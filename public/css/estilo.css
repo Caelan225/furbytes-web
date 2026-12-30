@@ -319,4 +319,7 @@ footer .f-about { max-width: 32ch; }
 /* Botones de cuenta en la barra superior (en móvil quedan en el menú lateral) */
 .topbar .btn + .btn { margin-left: 8px; }
 @media (max-width: 640px) { .topbar .btn.cuenta { display: none; } }
+.topbar .btn { white-space: nowrap; }
+.topbar .crumb { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+@media (max-width: 1280px) { .topbar .crumb { display: none; } }
 [hidden] { display: none !important; }

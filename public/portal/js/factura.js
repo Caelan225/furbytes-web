@@ -1,5 +1,5 @@
 // Vista de una factura lista para imprimir o guardar como PDF (Ctrl+P en el navegador).
-import { api, exigirSesion, activarCerrarSesion, el, tabla, dinero, fecha, etiqueta, errorEnVista, METODOS } from './comun.js';
+import { api, exigirSesion, activarCerrarSesion, el, tabla, dinero, fecha, etiqueta, errorEnVista, METODOS } from './comun.js?v=11';
 
 const vista = document.getElementById('vista');
 

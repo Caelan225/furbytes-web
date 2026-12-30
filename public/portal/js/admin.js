@@ -3,7 +3,7 @@ import {
   api, exigirSesion, activarCerrarSesion, el, campo, selector, leerFormulario, mensaje, tabla, cabecera, tarjeta, panel,
   dinero, importes, fecha, hoyLocal, etiqueta, enlaceFactura, errorEnVista, marcarNav, aTextoImporte, aCentimos,
   PERIODICIDAD, METODOS, formularioClave, pasosCaso, hiloMensajes, listaEnlaces, fechaHora, diaLocal,
-} from './comun.js';
+} from './comun.js?v=11';
 
 const vista = document.getElementById('vista');
 let opciones = null;
