@@ -1,6 +1,6 @@
 // Inicio de sesión. Con ?next=... (lo pone el forward-auth del panel de Coolify), un admin
 // vuelve a esa URL; el servidor decide si es un destino permitido.
-import { api, cargarSesion, mensaje, inicioPorRol } from './comun.js?v=11';
+import { api, cargarSesion, mensaje, inicioPorRol } from './comun.js?v=12';
 
 const form = document.getElementById('form-login');
 const msg = document.getElementById('msg');

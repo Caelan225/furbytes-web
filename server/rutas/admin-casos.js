@@ -50,7 +50,7 @@ export function rutasAdminCasos({ db, config, correo }) {
       .map((a) => ({ id: a.id, tipo: 'admin', nombre: a.nombre || a.email, activos: casosActivos(db, a.id, casoId), disponible: true }));
     const devs = db.prepare(`
       SELECT u.id, u.nombre, d.alias, d.habilidades, d.fecha_nacimiento, d.consentimiento_en, d.max_casos, d.porcentaje
-      FROM devs d JOIN usuarios u ON u.id = d.usuario_id WHERE d.estado = 'aprobado' AND u.activo = 1 ORDER BY d.alias`).all()
+      FROM devs d JOIN usuarios u ON u.id = d.usuario_id WHERE d.estado = 'aprobado' AND u.activo = 1 AND u.rol <> 'admin' ORDER BY d.alias`).all()
       .map((d) => {
         const menor = edad(d.fecha_nacimiento, h) < 18;
         const activos = casosActivos(db, d.id, casoId);

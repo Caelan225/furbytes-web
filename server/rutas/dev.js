@@ -23,7 +23,7 @@ export function rutasDev({ db, config, correo }) {
              d.consentimiento_en, d.tutor_id, t.email AS tutor_email
       FROM usuarios u JOIN devs d ON d.usuario_id = u.id LEFT JOIN usuarios t ON t.id = d.tutor_id
       WHERE u.id = ?`).get(id);
-    if (!p) throw new ErrorHttp(404, 'Perfil de dev no encontrado.');
+    if (!p) throw new ErrorHttp(404, 'Esta cuenta aún no tiene ficha de dev. Un administrador puede crearla desde Cuentas.');
     const años = edad(p.fecha_nacimiento, hoyISO(config.zona));
     return {
       ...p, edad: años, menor: años < 18,

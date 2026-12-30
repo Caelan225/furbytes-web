@@ -25,7 +25,22 @@ export function rutasAuth({ db, config, limites, correo }) {
 
   r.get('/sesion', (req, res) => {
     if (!req.usuario) return res.json({ usuario: null });
-    res.json({ usuario: req.usuario, csrf: req.sesion.csrf });
+    const verComo = req.suplantador ? { admin: req.suplantador.nombre || req.suplantador.email, escritura: req.suplantador.escritura } : null;
+    res.json({ usuario: req.usuario, csrf: req.sesion.csrf, ver_como: verComo });
+  });
+
+  r.put('/ver-como/modo', (req, res) => {
+    if (!req.suplantador) throw new ErrorHttp(409, 'No estás viendo otra cuenta.');
+    const escritura = req.body?.escritura === true;
+    db.prepare('UPDATE sesiones SET como_escritura = ? WHERE id = ?').run(escritura ? 1 : 0, req.sesion.id);
+    registrar(db, req.suplantador.id, 'ver_como_modo', { entidad: 'usuario', id: req.usuario.id, detalle: escritura ? 'lectura y escritura' : 'solo lectura' });
+    res.json({ escritura });
+  });
+
+  r.post('/ver-como/salir', (req, res) => {
+    if (!req.suplantador) throw new ErrorHttp(409, 'No estás viendo otra cuenta.');
+    db.prepare('UPDATE sesiones SET como_usuario_id = NULL, como_escritura = 0 WHERE id = ?').run(req.sesion.id);
+    res.json({ destino: `/portal/admin/#usuario/${req.usuario.id}` });
   });
 
   r.post('/login', async (req, res) => {

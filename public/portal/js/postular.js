@@ -1,5 +1,5 @@
 // Postulación pública de desarrolladores.
-import { api, cargarSesion, mensaje, inicioPorRol } from './comun.js?v=11';
+import { api, cargarSesion, mensaje, inicioPorRol } from './comun.js?v=12';
 
 const form = document.getElementById('form-postular');
 const msg = document.getElementById('msg');

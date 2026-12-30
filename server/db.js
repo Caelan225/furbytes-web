@@ -290,6 +290,15 @@ const MIGRACIONES = [
     valor          TEXT NOT NULL,
     actualizado_en TEXT NOT NULL DEFAULT ${AHORA}
   );`,
+  // 6: roles adicionales (una cuenta puede ser, por ejemplo, cliente y dev a la vez).
+  `CREATE TABLE usuario_roles (
+    usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+    rol        TEXT NOT NULL CHECK (rol IN ('cliente', 'dev', 'tutor')),
+    PRIMARY KEY (usuario_id, rol)
+  );
+  -- 'Ver como': un admin entra al panel de otra cuenta, en solo lectura o con escritura.
+  ALTER TABLE sesiones ADD COLUMN como_usuario_id INTEGER REFERENCES usuarios(id) ON DELETE SET NULL;
+  ALTER TABLE sesiones ADD COLUMN como_escritura INTEGER NOT NULL DEFAULT 0;`,
 ];
 
 export function abrirDb(ruta) {

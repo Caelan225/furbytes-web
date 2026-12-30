@@ -63,7 +63,7 @@ export function rutasCliente({ db, config }) {
       direccion: texto(b.direccion, 'Dirección', { max: 300 }),
     };
     db.prepare(`UPDATE usuarios SET nombre = ?, empresa = ?, rut = ?, telefono = ?, direccion = ?, actualizado_en = ${AHORA_SQL}
-      WHERE id = ? AND rol = 'cliente'`)
+      WHERE id = ?`)
       .run(datos.nombre, datos.empresa, datos.rut, datos.telefono, datos.direccion, req.usuario.id);
     res.json({ perfil: db.prepare(PERFIL).get(req.usuario.id) });
   });

@@ -1,5 +1,5 @@
 // Confirmación del correo desde el enlace enviado al registrarse (#verificacion=TOKEN).
-import { api, cargarSesion, mensaje, inicioPorRol } from './comun.js?v=11';
+import { api, cargarSesion, mensaje, inicioPorRol } from './comun.js?v=12';
 
 const titulo = document.getElementById('titulo');
 const subtitulo = document.getElementById('subtitulo');

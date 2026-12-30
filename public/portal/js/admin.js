@@ -3,7 +3,7 @@ import {
   api, exigirSesion, activarCerrarSesion, el, campo, selector, leerFormulario, mensaje, tabla, cabecera, tarjeta, panel,
   dinero, importes, fecha, hoyLocal, etiqueta, enlaceFactura, errorEnVista, marcarNav, aTextoImporte, aCentimos,
   PERIODICIDAD, METODOS, formularioClave, pasosCaso, hiloMensajes, listaEnlaces, fechaHora, diaLocal,
-} from './comun.js?v=11';
+} from './comun.js?v=12';
 
 const vista = document.getElementById('vista');
 let opciones = null;
@@ -572,15 +572,37 @@ function estadoAcceso(u) {
 }
 
 // Campos extra para cuentas de dev (alias y nacimiento), visibles solo si el rol elegido es dev.
-function camposDev(selRol, { mostrar = true } = {}) {
+function camposDev(selRol, { mostrar = true, checkDev = null } = {}) {
   const caja = el('div', { class: 'form-grid' },
     campo('alias del dev *', el('input', { name: 'alias', maxlength: 30 })),
     campo('fecha de nacimiento *', el('input', { name: 'fecha_nacimiento', type: 'date' })),
     campo('estado del dev', selector('estado_dev', [['aprobado', 'aprobado'], ['postulando', 'postulando']], 'aprobado')));
-  const actualizar = () => caja.classList.toggle('oculto', !(mostrar && selRol.value === 'dev'));
+  const actualizar = () => caja.classList.toggle('oculto', !(mostrar && (selRol.value === 'dev' || checkDev?.checked)));
   selRol.addEventListener('change', actualizar);
+  checkDev?.addEventListener('change', actualizar);
   actualizar();
   return caja;
+}
+
+function casillasRoles(selRol, actuales, tieneFichaDev) {
+  const casillas = Object.fromEntries(['cliente', 'dev', 'tutor'].map((r) => [r, el('input', { type: 'checkbox', value: r, checked: actuales.includes(r) })]));
+  const textoDev = el('span', {});
+  const etiquetas = Object.fromEntries(Object.entries(casillas).map(([r, c]) => [r, el('label', { class: 'check' }, c, r === 'dev' ? textoDev : ` ${NOMBRE_ROL[r]}`)]));
+  const ayuda = el('p', { class: 'hint' });
+  const caja = el('div', {}, el('div', { class: 'roles-extra' }, Object.values(etiquetas)), ayuda);
+  const actualizar = () => {
+    const principal = selRol.value;
+    const admin = principal === 'admin';
+    for (const [r, l] of Object.entries(etiquetas)) l.classList.toggle('oculto', r === principal || (admin && (r !== 'dev' || tieneFichaDev)));
+    textoDev.textContent = admin ? ' Crear su ficha de dev (alias y correo @furbytes.xyz)' : ' Dev';
+    ayuda.textContent = admin ? 'Un administrador ya entra a todos los portales (cliente, dev y tutor).' : 'Roles extra además del principal: podrá entrar a cada uno de esos portales.';
+  };
+  selRol.addEventListener('change', actualizar);
+  actualizar();
+  return {
+    caja, checkDev: casillas.dev,
+    valor: () => Object.entries(casillas).filter(([r, c]) => c.checked && !etiquetas[r].classList.contains('oculto')).map(([r]) => r),
+  };
 }
 
 async function vistaCuentas() {
@@ -606,6 +628,7 @@ async function vistaCuentas() {
   const zona = el('div');
   const msg = el('div', { class: 'msg izq' });
   const selRol = selector('rol', ROLES_UI, 'cliente');
+  const rolesAlta = casillasRoles(selRol, [], false);
   const form = el('form', { novalidate: true, autocomplete: 'off' },
     el('div', { class: 'form-grid' },
       campo('rol *', selRol),
@@ -615,7 +638,8 @@ async function vistaCuentas() {
       campo('teléfono', el('input', { name: 'telefono', maxlength: 40 })),
       campo('contraseña', el('input', { name: 'password', type: 'password', autocomplete: 'new-password', minlength: 10 }),
         { ayuda: 'Opcional. Si la pones, la cuenta queda lista y confirmada. Si la dejas vacía, se genera un enlace de invitación.' })),
-    camposDev(selRol),
+    campo('roles adicionales', rolesAlta.caja, { full: true }),
+    camposDev(selRol, { checkDev: rolesAlta.checkDev }),
     el('label', { class: 'check' }, el('input', { type: 'checkbox', name: 'enviar_correo', checked: true }), ' Enviar la invitación por correo (si no pones contraseña)'),
     msg,
     el('div', { class: 'acciones' }, boton('Crear cuenta', 'primary', null, 'submit')));
@@ -623,6 +647,7 @@ async function vistaCuentas() {
     e.preventDefault();
     const d = leerFormulario(form);
     d.enviar_correo = form.enviar_correo.checked;
+    d.roles_extra = rolesAlta.valor();
     if (!d.password) delete d.password;
     try {
       const r = await api('POST', '/api/admin/usuarios', d);
@@ -643,7 +668,7 @@ async function vistaCuentas() {
       usuarios.map((u) => [
         [enlace(`#usuario/${u.id}`, u.nombre || u.email), el('span', { class: 'sub' }, u.email),
           u.principal ? el('span', { class: 'sub' }, '★ principal') : null],
-        [NOMBRE_ROL[u.rol] || u.rol, u.dev_alias ? el('span', { class: 'sub' }, `${u.dev_alias} · ${u.dev_estado}`) : null],
+        [NOMBRE_ROL[u.rol] || u.rol, u.roles_extra.length ? el('span', { class: 'sub' }, `+ ${u.roles_extra.map((r) => NOMBRE_ROL[r]).join(', ')}`) : null, u.dev_alias ? el('span', { class: 'sub' }, `${u.dev_alias} · ${u.dev_estado}`) : null],
         estadoAcceso(u), String(u.sesiones_activas), diaLocal(u.creado_en)]),
       'No hay cuentas con ese filtro.')));
 }
@@ -657,6 +682,7 @@ async function vistaUsuario(id) {
   const msg = el('div', { class: 'msg izq' });
   const selRol = selector('rol', ROLES_UI, u.rol);
   if (yo) selRol.disabled = true;
+  const rolesFicha = casillasRoles(selRol, u.roles_extra, Boolean(u.dev));
   const form = el('form', { novalidate: true },
     el('div', { class: 'form-grid' },
       campo('rol', selRol, { ayuda: yo ? 'No puedes cambiar tu propio rol.' : 'Cambiarlo cierra sus sesiones.' }),
@@ -667,7 +693,8 @@ async function vistaUsuario(id) {
       campo('teléfono', el('input', { name: 'telefono', value: u.telefono, maxlength: 40 })),
       campo('dirección', el('input', { name: 'direccion', value: u.direccion, maxlength: 300 }), { full: true }),
       campo('notas internas', el('textarea', { name: 'notas_admin', rows: 3, maxlength: 2000 }, u.notas_admin || ''), { full: true })),
-    camposDev(selRol, { mostrar: !u.dev }),
+    campo('roles adicionales', rolesFicha.caja, { full: true }),
+    camposDev(selRol, { mostrar: !u.dev, checkDev: rolesFicha.checkDev }),
     el('label', { class: 'check' }, el('input', { type: 'checkbox', name: 'activo', checked: u.activo, disabled: yo }), ' Cuenta activa (desactivarla cierra sus sesiones)'),
     el('label', { class: 'check' }, el('input', { type: 'checkbox', name: 'verificado', checked: u.verificado }), ' Correo confirmado'),
     msg, el('div', { class: 'acciones' }, boton('Guardar', 'primary', null, 'submit')));
@@ -677,6 +704,7 @@ async function vistaUsuario(id) {
     d.rol = selRol.value;
     d.activo = yo ? true : form.activo.checked;
     d.verificado = form.verificado.checked;
+    d.roles_extra = rolesFicha.valor();
     if (d.rol !== u.rol && !confirm(`¿Cambiar el rol de ${u.email} de ${NOMBRE_ROL[u.rol]} a ${NOMBRE_ROL[d.rol]}? Se cerrarán sus sesiones.`)) return;
     accion(msg, () => api('PUT', ruta, d), { exito: 'Guardado.' });
   });
@@ -743,10 +771,25 @@ async function vistaUsuario(id) {
       } catch (error) { mensaje(msgPeligro, error.message); }
     })), msgPeligro);
 
+  const msgVer = el('div', { class: 'msg izq' });
+  const entrarComo = async (escritura) => {
+    if (escritura && !confirm(`¿Entrar como ${u.email} con lectura y escritura? Lo que hagas quedará hecho a su nombre (y registrado en Actividad).`)) return;
+    try {
+      const r = await api('POST', `/api/admin/ver-como/${u.id}`, { escritura });
+      location.href = r.destino;
+    } catch (error) { mensaje(msgVer, error.message); }
+  };
+  const verComo = u.rol === 'admin' || !u.activo ? null : panel('Ver su panel',
+    el('p', { class: 'hint' }, 'Entra a su portal tal como lo ve esta cuenta. Arriba tendrás un aviso con el modo y el botón para volver a la tuya.'),
+    el('div', { class: 'acciones' },
+      boton('Ver en solo lectura', 'primary sm', () => entrarComo(false)),
+      boton('Entrar con lectura y escritura', 'ghost sm', () => entrarComo(true))),
+    msgVer);
+
   vista.replaceChildren(...[
     cabecera(u.nombre || u.email, enlace('#cuentas', '← Cuentas')),
     u.principal ? el('p', { class: 'hint' }, '★ Administrador principal') : null,
-    panel('Datos y configuración', form), acceso, ...relacionado, peligro,
+    verComo, panel('Datos y configuración', form), acceso, ...relacionado, peligro,
   ].filter(Boolean));
 }
 

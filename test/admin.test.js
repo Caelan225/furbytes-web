@@ -27,9 +27,9 @@ describe('permisos de admin', () => {
     assert.equal((await anon.get('/api/cliente/resumen')).estado, 401);
   });
 
-  test('cliente: 403 en la API de admin; admin: 403 en la API de cliente', async () => {
+  test('cliente: 403 en la API de admin; el admin hereda la API de cliente', async () => {
     assert.equal((await cliente.get('/api/admin/resumen')).estado, 403);
-    assert.equal((await admin.get('/api/cliente/resumen')).estado, 403);
+    assert.equal((await admin.get('/api/cliente/resumen')).estado, 200);
     assert.equal((await admin.get('/api/admin/resumen')).estado, 200);
   });
 

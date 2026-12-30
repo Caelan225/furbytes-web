@@ -15,6 +15,7 @@ import { rutasAdminCasos } from './rutas/admin-casos.js';
 import { rutasAdminUsuarios } from './rutas/admin-usuarios.js';
 import { crearCorreo } from './correo.js';
 import { revisarVencimientos } from './avisos.js';
+import { registrar } from './casos.js';
 
 const DIR_PUBLICO = path.join(import.meta.dirname, '..', 'public');
 
@@ -87,6 +88,20 @@ export function crearApp({ db, config, correo = crearCorreo(config) }) {
   });
   api.use(protegerCsrf(config));
   api.use(express.json({ limit: '100kb' }));
+  // "Ver como": en solo lectura se rechaza cualquier cambio; con escritura, cada cambio queda en Actividad
+  // a nombre del admin que lo hizo.
+  api.use((req, res, next) => {
+    if (!req.suplantador || ['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
+    if (req.path.startsWith('/ver-como/') || req.path === '/logout') return next();
+    if (!req.suplantador.escritura) {
+      throw new ErrorHttp(403, 'Estás viendo esta cuenta en solo lectura. Cambia a lectura y escritura para hacer cambios.');
+    }
+    res.on('finish', () => {
+      if (res.statusCode >= 400) return;
+      registrar(db, req.suplantador.id, 'accion_como', { entidad: 'usuario', id: req.usuario.id, detalle: `${req.method} ${req.originalUrl}`.slice(0, 300) });
+    });
+    next();
+  });
   api.use(rutasAuth({ db, config, limites, correo }));
   api.use('/cliente', requiereRol('cliente'), rutasCliente({ db, config }), rutasClienteCasos({ db, config, correo }));
   api.use('/dev', requiereRol('dev'), rutasDev({ db, config, correo }));

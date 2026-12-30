@@ -92,3 +92,68 @@ describe('control de cuentas del administrador principal', () => {
     assert.equal((await principal.get('/api/admin/usuarios')).estado, 403);
   });
 });
+
+describe('roles múltiples y "ver como"', () => {
+  let t, admin, adminId, clienteId;
+  before(async () => {
+    t = await montar({});
+    adminId = await t.crearUsuario({ email: 'dueno@ejemplo.com', rol: 'admin', nombre: 'Dueño' });
+    clienteId = await t.crearUsuario({ email: 'cliente@ejemplo.com', nombre: 'Cliente' });
+    admin = t.nuevoCliente();
+    await admin.login('dueno@ejemplo.com');
+  });
+  after(() => t.cerrar());
+
+  test('el admin hereda los demás roles y puede crearse su ficha de dev (para su correo)', async () => {
+    const s = await admin.get('/api/sesion');
+    assert.deepEqual(s.datos.usuario.roles, ['admin', 'cliente', 'dev', 'tutor']);
+    assert.equal((await admin.get('/api/dev/perfil')).estado, 404);
+    const r = await admin.put(`/api/admin/usuarios/${adminId}`, { email: 'dueno@ejemplo.com', nombre: 'Dueño', alias: 'dueno', fecha_nacimiento: '1995-05-05', roles_extra: ['dev'] });
+    assert.equal(r.estado, 200);
+    assert.equal(r.datos.cuenta.dev.alias, 'dueno');
+    assert.deepEqual(r.datos.cuenta.roles_extra, []);
+    assert.equal((await admin.get('/api/dev/perfil')).datos.perfil.alias, 'dueno');
+    assert.ok((await admin.get('/api/admin/devs')).datos.devs.some((d) => d.id === adminId));
+  });
+
+  test('una cuenta puede tener varios roles', async () => {
+    const c = t.nuevoCliente();
+    await c.login('cliente@ejemplo.com');
+    assert.equal((await c.get('/api/dev/perfil')).estado, 403);
+    const r = await admin.put(`/api/admin/usuarios/${clienteId}`, { email: 'cliente@ejemplo.com', nombre: 'Cliente', alias: 'clidev', fecha_nacimiento: '1990-01-01', roles_extra: ['dev', 'dev', 'cliente'] });
+    assert.equal(r.estado, 200);
+    assert.deepEqual(r.datos.cuenta.roles_extra, ['dev']);
+    assert.deepEqual((await c.get('/api/sesion')).datos.usuario.roles, ['cliente', 'dev']);
+    assert.equal((await c.get('/api/dev/perfil')).estado, 200);
+    assert.equal((await c.get('/api/cliente/resumen')).estado, 200);
+    assert.equal((await admin.get('/api/admin/usuarios?rol=dev')).datos.usuarios.length, 2);
+    assert.equal((await admin.put(`/api/admin/usuarios/${clienteId}`, { email: 'cliente@ejemplo.com', nombre: 'Cliente', roles_extra: ['jefe'] })).estado, 400);
+  });
+
+  test('"ver como" en solo lectura: ve todo, no cambia nada', async () => {
+    assert.equal((await admin.post(`/api/admin/ver-como/${adminId}`, {})).estado, 409);
+    const r = await admin.post(`/api/admin/ver-como/${clienteId}`, {});
+    assert.equal(r.estado, 200);
+    assert.equal(r.datos.destino, '/portal/panel.html');
+    const s = await admin.get('/api/sesion');
+    assert.equal(s.datos.usuario.id, clienteId);
+    assert.deepEqual(s.datos.ver_como, { admin: 'Dueño', escritura: false });
+    assert.equal((await admin.get('/api/cliente/perfil')).datos.perfil.email, 'cliente@ejemplo.com');
+    assert.equal((await admin.get('/api/admin/resumen')).estado, 403);
+    assert.equal((await admin.put('/api/cliente/perfil', { nombre: 'Cambiado' })).estado, 403);
+  });
+
+  test('"ver como" con escritura: actúa como la cuenta y queda registrado', async () => {
+    assert.equal((await admin.put('/api/ver-como/modo', { escritura: true })).estado, 200);
+    assert.equal((await admin.put('/api/cliente/perfil', { nombre: 'Cambiado por admin' })).estado, 200);
+    assert.equal((await admin.get('/api/cliente/perfil')).datos.perfil.nombre, 'Cambiado por admin');
+    const salir = await admin.post('/api/ver-como/salir', {});
+    assert.equal(salir.estado, 200);
+    assert.equal(salir.datos.destino, `/portal/admin/#usuario/${clienteId}`);
+    assert.equal((await admin.get('/api/sesion')).datos.usuario.id, adminId);
+    const act = (await admin.get('/api/admin/actividad')).datos;
+    const acciones = JSON.stringify(act);
+    assert.match(acciones, /ver_como/);
+    assert.match(acciones, /accion_como/);
+  });
+});

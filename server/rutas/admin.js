@@ -41,7 +41,7 @@ export function rutasAdmin({ db, config, correo }) {
     const ingresos = db.prepare(`
       SELECT f.moneda, SUM(p.importe) AS importe FROM pagos p JOIN facturas f ON f.id = p.factura_id
       WHERE substr(p.fecha, 1, 7) = ? GROUP BY f.moneda ORDER BY f.moneda`).all(h.slice(0, 7));
-    const activos = db.prepare(`SELECT COUNT(*) AS n FROM usuarios WHERE rol = 'cliente' AND activo = 1`).get().n;
+    const activos = db.prepare(`SELECT COUNT(*) AS n FROM usuarios WHERE (rol = 'cliente' OR EXISTS (SELECT 1 FROM usuario_roles ur WHERE ur.usuario_id = usuarios.id AND ur.rol = 'cliente')) AND activo = 1`).get().n;
     res.json({
       hoy: h,
       pendiente: sumarPorMoneda(pendientes, 'saldo'),
@@ -63,7 +63,7 @@ export function rutasAdmin({ db, config, correo }) {
   }
 
   function obtenerCliente(id) {
-    const c = db.prepare(`SELECT ${CAMPOS_CLIENTE} FROM usuarios WHERE id = ? AND rol = 'cliente'`).get(id);
+    const c = db.prepare(`SELECT ${CAMPOS_CLIENTE} FROM usuarios WHERE id = ? AND (rol = 'cliente' OR EXISTS (SELECT 1 FROM usuario_roles ur WHERE ur.usuario_id = usuarios.id AND ur.rol = 'cliente'))`).get(id);
     if (!c) throw noEncontrado('Cliente');
     return presentarCliente(c);
   }
@@ -91,7 +91,7 @@ export function rutasAdmin({ db, config, correo }) {
       SELECT u.id, u.email, u.nombre, u.empresa, u.activo, (u.clave_hash IS NOT NULL) AS tiene_clave,
         (SELECT COUNT(*) FROM servicios s WHERE s.cliente_id = u.id AND s.estado = 'activo') AS servicios_activos,
         (SELECT COUNT(*) FROM facturas f WHERE f.cliente_id = u.id AND f.estado = 'pendiente') AS facturas_pendientes
-      FROM usuarios u WHERE u.rol = 'cliente'
+      FROM usuarios u WHERE (u.rol = 'cliente' OR EXISTS (SELECT 1 FROM usuario_roles ur WHERE ur.usuario_id = u.id AND ur.rol = 'cliente'))
       ORDER BY u.activo DESC, u.nombre COLLATE NOCASE, u.email`).all();
     res.json({ clientes: filas.map(presentarCliente) });
   });
@@ -129,7 +129,7 @@ export function rutasAdmin({ db, config, correo }) {
     const activo = booleano(b.activo ?? true, 'Activo');
     correoLibre(datos.email, id);
     db.prepare(`UPDATE usuarios SET email = ?, nombre = ?, empresa = ?, rut = ?, telefono = ?, direccion = ?, notas_admin = ?,
-      activo = ?, actualizado_en = ${AHORA_SQL} WHERE id = ? AND rol = 'cliente'`)
+      activo = ?, actualizado_en = ${AHORA_SQL} WHERE id = ? AND (rol = 'cliente' OR EXISTS (SELECT 1 FROM usuario_roles ur WHERE ur.usuario_id = usuarios.id AND ur.rol = 'cliente'))`)
       .run(datos.email, datos.nombre, datos.empresa, datos.rut, datos.telefono, datos.direccion, datos.notas_admin, activo ? 1 : 0, id);
     if (!activo) borrarSesionesDe(db, id);
     res.json({ cliente: obtenerCliente(id) });

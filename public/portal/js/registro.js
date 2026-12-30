@@ -1,5 +1,5 @@
 // Registro público de clientes: crea la cuenta y deja la sesión iniciada.
-import { api, cargarSesion, mensaje, inicioPorRol } from './comun.js?v=11';
+import { api, cargarSesion, mensaje, inicioPorRol } from './comun.js?v=12';
 
 const form = document.getElementById('form-registro');
 const msg = document.getElementById('msg');

@@ -51,21 +51,40 @@ export function borrarSesionesDe(db, usuarioId, { excepto = null } = {}) {
 
 // Lee la cookie y, si la sesión es válida, rellena req.sesion y req.usuario.
 // Una sola consulta por clave primaria (también la usa el forward-auth, que debe ser barato).
+// Roles efectivos de una cuenta: el principal más los adicionales. Un admin tiene además todos los demás.
+export const TODOS_LOS_ROLES = ['admin', 'cliente', 'dev', 'tutor'];
+export function rolesDe(db) {
+  const extra = db.prepare('SELECT rol FROM usuario_roles WHERE usuario_id = ?');
+  return (u) => (u.rol === 'admin' ? [...TODOS_LOS_ROLES] : [...new Set([u.rol, ...extra.all(u.id).map((r) => r.rol)])]);
+}
+
 export function middlewareSesion(db, config) {
   const consulta = db.prepare(`
-    SELECT s.id, s.csrf, s.expira_en, u.id AS uid, u.email, u.rol, u.nombre, u.activo
+    SELECT s.id, s.csrf, s.expira_en, s.como_usuario_id, s.como_escritura, u.id AS uid, u.email, u.rol, u.nombre, u.activo
     FROM sesiones s JOIN usuarios u ON u.id = s.usuario_id
     WHERE s.id = ?`);
+  const consultaUsuario = db.prepare('SELECT id, email, rol, nombre, activo FROM usuarios WHERE id = ?');
+  const roles = rolesDe(db);
   return (req, res, next) => {
     req.sesion = null;
     req.usuario = null;
+    req.suplantador = null;
     const token = leerCookies(req.headers.cookie)[config.cookieNombre];
     if (token && token.length <= 100) {
       const id = sha256(token);
       const fila = consulta.get(id);
       if (fila && fila.expira_en > Date.now() && fila.activo === 1) {
         req.sesion = { id, csrf: fila.csrf };
-        req.usuario = { id: fila.uid, email: fila.email, rol: fila.rol, nombre: fila.nombre };
+        const yo = { id: fila.uid, email: fila.email, rol: fila.rol, nombre: fila.nombre };
+        yo.roles = roles(yo);
+        req.usuario = yo;
+        // "Ver como": un admin navega como otra cuenta (que no sea admin), en solo lectura o con escritura.
+        const otro = fila.como_usuario_id && fila.rol === 'admin' ? consultaUsuario.get(fila.como_usuario_id) : null;
+        if (otro && otro.activo === 1 && otro.rol !== 'admin') {
+          req.suplantador = { ...yo, escritura: fila.como_escritura === 1 };
+          req.usuario = { id: otro.id, email: otro.email, rol: otro.rol, nombre: otro.nombre };
+          req.usuario.roles = roles(req.usuario);
+        }
       } else if (fila) {
         borrarSesion(db, id);
       }
@@ -114,7 +133,7 @@ export function requiereSesion(req, res, next) {
 export function requiereRol(rol) {
   return (req, res, next) => {
     if (!req.usuario) throw new ErrorHttp(401, 'Inicia sesión para continuar.');
-    if (req.usuario.rol !== rol) throw new ErrorHttp(403, 'No tienes permiso para acceder a esto.');
+    if (!(req.usuario.roles ?? [req.usuario.rol]).includes(rol)) throw new ErrorHttp(403, 'No tienes permiso para acceder a esto.');
     next();
   };
 }

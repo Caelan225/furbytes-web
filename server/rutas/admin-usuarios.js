@@ -11,6 +11,8 @@ import { adminPrincipalId, exigirPrincipal, fijarPrincipal } from '../principal.
 import { registrar, aliasDev, ESTADOS_DEV } from '../casos.js';
 
 const ROLES = ['admin', 'cliente', 'dev', 'tutor'];
+const ROLES_EXTRA = ['cliente', 'dev', 'tutor'];
+const INICIO = { cliente: '/portal/panel.html', dev: '/portal/dev/', tutor: '/portal/tutor/' };
 
 export function rutasAdminUsuarios({ db, config, correo }) {
   const r = express.Router();
@@ -29,6 +31,19 @@ export function rutasAdminUsuarios({ db, config, correo }) {
     const id = adminPrincipalId(db, config);
     const u = id ? db.prepare('SELECT id, nombre, email FROM usuarios WHERE id = ?').get(id) : null;
     res.json({ principal: u, soy_principal: id === req.usuario.id });
+  });
+
+  // "Ver como": entrar al panel de otra cuenta (no admin), en solo lectura o con lectura y escritura.
+  r.post('/ver-como/:id', (req, res) => {
+    const id = validarId(req.params.id, 'Cuenta');
+    const u = db.prepare('SELECT id, email, rol, activo FROM usuarios WHERE id = ?').get(id);
+    if (!u) throw noEncontrada();
+    if (u.rol === 'admin') throw new ErrorHttp(409, 'No se puede entrar como otro administrador.');
+    if (u.activo !== 1) throw new ErrorHttp(409, 'La cuenta está desactivada.');
+    const escritura = req.body?.escritura === true;
+    db.prepare('UPDATE sesiones SET como_usuario_id = ?, como_escritura = ? WHERE id = ?').run(id, escritura ? 1 : 0, req.sesion.id);
+    registrar(db, req.usuario.id, 'ver_como', { entidad: 'usuario', id, detalle: `${u.email} (${escritura ? 'lectura y escritura' : 'solo lectura'})` });
+    res.json({ destino: INICIO[u.rol] });
   });
 
   // El resto de /usuarios es solo para el principal.
@@ -59,7 +74,7 @@ export function rutasAdminUsuarios({ db, config, correo }) {
       extra.supervisados = db.prepare(`SELECT d.usuario_id AS id, d.alias FROM devs d WHERE d.tutor_id = ?`).all(id);
     }
     return {
-      ...u, ...extra, activo: u.activo === 1, verificado: u.verificado === 1, tiene_clave: u.tiene_clave === 1,
+      ...u, ...extra, roles_extra: rolesExtraDe(id), activo: u.activo === 1, verificado: u.verificado === 1, tiene_clave: u.tiene_clave === 1,
       ultima_sesion: u.ultima_sesion ? new Date(u.ultima_sesion).toISOString() : null,
       principal: u.id === principalId,
     };
@@ -75,6 +90,25 @@ export function rutasAdminUsuarios({ db, config, correo }) {
       direccion: texto(b.direccion, 'Dirección', { max: 300 }),
       notas_admin: texto(b.notas_admin, 'Notas internas', { max: 2000, multilinea: true }),
     };
+  }
+
+  const rolesExtraDe = (id) => db.prepare('SELECT rol FROM usuario_roles WHERE usuario_id = ? ORDER BY rol').all(id).map((x) => x.rol);
+
+  // Roles adicionales pedidos (un admin ya los tiene todos, así que no se guardan).
+  function leerRolesExtra(b, rolPrincipal, actuales = []) {
+    if (rolPrincipal === 'admin') return [];
+    const lista = b.roles_extra === undefined ? actuales : b.roles_extra;
+    if (!Array.isArray(lista)) throw new ErrorHttp(400, 'Roles adicionales no válidos.');
+    return [...new Set(lista.map((x) => opcion(x, 'Rol adicional', ROLES_EXTRA)))].filter((x) => x !== rolPrincipal).sort();
+  }
+
+  // Un admin no guarda roles adicionales, pero sí puede tener ficha de dev (alias y correo @furbytes.xyz).
+  const pideDev = (b, rol, rolesExtra) => rol === 'dev' || rolesExtra.includes('dev') || (rol === 'admin' && Array.isArray(b.roles_extra) && b.roles_extra.includes('dev'));
+
+  function guardarRolesExtra(id, roles) {
+    db.prepare('DELETE FROM usuario_roles WHERE usuario_id = ?').run(id);
+    const ins = db.prepare('INSERT INTO usuario_roles (usuario_id, rol) VALUES (?, ?)');
+    for (const rol of roles) ins.run(id, rol);
   }
 
   function correoLibre(email, excepto = 0) {
@@ -98,7 +132,10 @@ export function rutasAdminUsuarios({ db, config, correo }) {
     const q = typeof req.query.q === 'string' ? req.query.q.trim().toLowerCase().slice(0, 100) : '';
     const filtros = [];
     const params = [Date.now()];
-    if (rol) { filtros.push('u.rol = ?'); params.push(rol); }
+    if (rol) {
+      filtros.push(`(u.rol = ? OR EXISTS (SELECT 1 FROM usuario_roles r WHERE r.usuario_id = u.id AND r.rol = ?)${rol === 'dev' ? ' OR d.usuario_id IS NOT NULL' : ''})`);
+      params.push(rol, rol);
+    }
     if (q) {
       filtros.push(`(lower(u.email) LIKE ? OR lower(u.nombre) LIKE ? OR lower(u.empresa) LIKE ? OR lower(COALESCE(d.alias, '')) LIKE ?)`);
       params.push(...Array(4).fill(`%${q}%`));
@@ -106,6 +143,7 @@ export function rutasAdminUsuarios({ db, config, correo }) {
     const filas = db.prepare(`
       SELECT u.id, u.email, u.rol, u.nombre, u.empresa, u.activo, u.verificado, (u.clave_hash IS NOT NULL) AS tiene_clave, u.creado_en,
              d.alias AS dev_alias, d.estado AS dev_estado,
+             (SELECT GROUP_CONCAT(r.rol, ',') FROM usuario_roles r WHERE r.usuario_id = u.id) AS roles_extra,
              (SELECT COUNT(*) FROM sesiones s WHERE s.usuario_id = u.id AND s.expira_en > ?) AS sesiones_activas
       FROM usuarios u LEFT JOIN devs d ON d.usuario_id = u.id
       ${filtros.length ? `WHERE ${filtros.join(' AND ')}` : ''}
@@ -114,7 +152,7 @@ export function rutasAdminUsuarios({ db, config, correo }) {
     const principalId = adminPrincipalId(db, config);
     const conteo = Object.fromEntries(db.prepare('SELECT rol, COUNT(*) AS n FROM usuarios GROUP BY rol').all().map((x) => [x.rol, x.n]));
     res.json({
-      usuarios: filas.map((u) => ({ ...u, activo: u.activo === 1, verificado: u.verificado === 1, tiene_clave: u.tiene_clave === 1, principal: u.id === principalId })),
+      usuarios: filas.map((u) => ({ ...u, roles_extra: u.roles_extra ? u.roles_extra.split(',') : [], activo: u.activo === 1, verificado: u.verificado === 1, tiene_clave: u.tiene_clave === 1, principal: u.id === principalId })),
       conteo,
     });
   });
@@ -128,6 +166,7 @@ export function rutasAdminUsuarios({ db, config, correo }) {
     const rol = opcion(b.rol, 'Rol', ROLES);
     const d = datos(b);
     const activo = booleano(b.activo ?? true, 'Activo');
+    const rolesExtra = leerRolesExtra(b, rol);
     const clave = b.password ? claveNueva(b.password) : null;
     const hash = clave ? await hashClave(clave) : null;
     correoLibre(d.email);
@@ -135,7 +174,8 @@ export function rutasAdminUsuarios({ db, config, correo }) {
       const id = Number(db.prepare(`INSERT INTO usuarios (email, rol, nombre, empresa, rut, telefono, direccion, notas_admin, clave_hash, activo, verificado)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
         .run(d.email, rol, d.nombre, d.empresa, d.rut, d.telefono, d.direccion, d.notas_admin, hash, activo ? 1 : 0, hash ? 1 : 0).lastInsertRowid);
-      if (rol === 'dev') asegurarFichaDev(id, b);
+      if (pideDev(b, rol, rolesExtra)) asegurarFichaDev(id, b);
+      guardarRolesExtra(id, rolesExtra);
       registrar(db, req.usuario.id, 'cuenta_creada', { entidad: 'usuario', id, detalle: `${rol}: ${d.email}` });
       const enlace = !hash && activo ? crearEnlace(db, config, req, id, 'invitacion') : null;
       return { id, enlace };
@@ -152,6 +192,7 @@ export function rutasAdminUsuarios({ db, config, correo }) {
     const rol = opcion(b.rol ?? antes.rol, 'Rol', ROLES);
     const activo = booleano(b.activo ?? antes.activo, 'Activo');
     const verificado = booleano(b.verificado ?? antes.verificado, 'Correo confirmado');
+    const rolesExtra = leerRolesExtra(b, rol, antes.roles_extra);
     const yo = id === req.usuario.id;
     if (yo && rol !== 'admin') throw new ErrorHttp(409, 'No puedes quitarte el rol de administrador.');
     if (yo && !activo) throw new ErrorHttp(409, 'No puedes desactivar tu propia cuenta.');
@@ -162,14 +203,16 @@ export function rutasAdminUsuarios({ db, config, correo }) {
         const otros = db.prepare(`SELECT COUNT(*) AS n FROM usuarios WHERE rol = 'admin' AND activo = 1 AND id <> ?`).get(id).n;
         if (otros === 0) throw new ErrorHttp(409, 'Debe quedar al menos un administrador activo.');
       }
-      if (rol === 'dev' && antes.rol !== 'dev') asegurarFichaDev(id, b);
+      if (pideDev(b, rol, rolesExtra)) asegurarFichaDev(id, b);
+      guardarRolesExtra(id, rolesExtra);
       db.prepare(`UPDATE usuarios SET email = ?, rol = ?, nombre = ?, empresa = ?, rut = ?, telefono = ?, direccion = ?, notas_admin = ?,
         activo = ?, verificado = ?, actualizado_en = ${AHORA_SQL} WHERE id = ?`)
         .run(d.email, rol, d.nombre, d.empresa, d.rut, d.telefono, d.direccion, d.notas_admin, activo ? 1 : 0, verificado ? 1 : 0, id);
       if (cambiaCorreo) db.prepare('DELETE FROM enlaces WHERE usuario_id = ? AND usado_en IS NULL').run(id);
       // Cambiar el rol o desactivar la cuenta cierra sus sesiones: así no queda nadie con permisos viejos.
       if (!activo || rol !== antes.rol) borrarSesionesDe(db, id);
-      const cambios = [rol !== antes.rol ? `rol ${antes.rol} → ${rol}` : '', activo !== antes.activo ? (activo ? 'activada' : 'desactivada') : ''].filter(Boolean);
+      const cambios = [rol !== antes.rol ? `rol ${antes.rol} → ${rol}` : '',
+        rolesExtra.join() !== antes.roles_extra.join() ? `roles adicionales: ${rolesExtra.join(', ') || 'ninguno'}` : '', activo !== antes.activo ? (activo ? 'activada' : 'desactivada') : ''].filter(Boolean);
       registrar(db, req.usuario.id, 'cuenta_editada', { entidad: 'usuario', id, detalle: cambios.join(', ') });
     });
     res.json({ cuenta: cuenta(id), correo_cambiado: cambiaCorreo });

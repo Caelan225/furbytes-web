@@ -36,7 +36,55 @@ export async function api(metodo, ruta, cuerpo) {
 
 export async function cargarSesion() {
   const d = await api('GET', '/api/sesion');
+  if (d.usuario) d.usuario.ver_como = d.ver_como ?? null;
   return d.usuario;
+}
+
+const PORTALES = [
+  ['admin', 'Panel de admin', '/portal/admin/'],
+  ['cliente', 'Portal de cliente', '/portal/panel.html'],
+  ['dev', 'Portal de dev', '/portal/dev/'],
+  ['tutor', 'Portal de tutor', '/portal/tutor/'],
+];
+
+// Aviso fijo mientras un admin está viendo otra cuenta, con el modo y la salida.
+function avisoVerComo(usuario) {
+  const v = usuario.ver_como;
+  const msg = el('span', { class: 'ver-como-msg' });
+  const pintar = () => msg.replaceChildren(
+    'Estás viendo la cuenta de ', el('strong', {}, usuario.nombre || usuario.email), ' como ', v.admin, ' · ',
+    el('strong', {}, v.escritura ? 'lectura y escritura' : 'solo lectura'));
+  pintar();
+  const modo = el('button', { class: 'btn ghost sm', type: 'button' }, v.escritura ? 'Pasar a solo lectura' : 'Permitir escritura');
+  modo.addEventListener('click', async () => {
+    if (!v.escritura && !confirm(`¿Permitir cambios? Todo lo que hagas quedará hecho a nombre de ${usuario.email} (y registrado en Actividad).`)) return;
+    try {
+      await api('PUT', '/api/ver-como/modo', { escritura: !v.escritura });
+      location.reload();
+    } catch (e) { alert(e.message); }
+  });
+  const salir = el('button', { class: 'btn primary sm', type: 'button' }, 'Volver a mi cuenta');
+  salir.addEventListener('click', async () => {
+    try {
+      const r = await api('POST', '/api/ver-como/salir', {});
+      location.href = r.destino;
+    } catch (e) { alert(e.message); }
+  });
+  document.body.classList.add('con-ver-como');
+  document.body.prepend(el('div', { class: `ver-como ${v.escritura ? 'escritura' : ''}`, role: 'status' }, msg, el('span', { class: 'acciones' }, modo, salir)));
+}
+
+// Si la cuenta tiene más de un rol, enlaces a sus otros portales en el menú lateral.
+function menuPortales(usuario) {
+  const roles = usuario.roles ?? [usuario.rol];
+  const side = document.querySelector('.sidebar');
+  if (roles.length < 2 || !side) return;
+  const actual = location.pathname;
+  const enlaces = PORTALES.filter(([r]) => roles.includes(r))
+    .map(([, texto, url]) => el('a', { href: url, class: actual === url || (url.endsWith('/') && actual.startsWith(url)) ? 'active' : '' }, texto));
+  const pie = side.querySelector('.side-foot');
+  const bloque = [el('div', { class: 'side-label' }, 'mis portales'), el('nav', {}, enlaces)];
+  if (pie) pie.before(...bloque); else side.append(...bloque);
 }
 
 // Comprueba la sesión y el rol; si no encaja, redirige a donde corresponde.
@@ -46,10 +94,12 @@ export async function exigirSesion(rol) {
     location.replace('/portal/');
     throw new ErrorApi(401, 'Sin sesión');
   }
-  if (rol && usuario.rol !== rol) {
+  if (rol && !(usuario.roles ?? [usuario.rol]).includes(rol)) {
     location.replace(inicioPorRol(usuario.rol));
     throw new ErrorApi(403, 'Rol distinto');
   }
+  if (usuario.ver_como) avisoVerComo(usuario);
+  else menuPortales(usuario);
   return usuario;
 }
 

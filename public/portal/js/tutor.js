@@ -1,7 +1,7 @@
 // Portal del tutor: autoriza que su hijo/a reciba trabajos y ve sus casos y pagos.
 import {
   api, exigirSesion, activarCerrarSesion, el, tabla, cabecera, panel, dinero, fecha, etiqueta, errorEnVista, marcarNav, formularioClave, diaLocal,
-} from './comun.js?v=11';
+} from './comun.js?v=12';
 
 const vista = document.getElementById('vista');
 
