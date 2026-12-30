@@ -7,6 +7,7 @@ import { hoyISO } from '../facturas.js';
 import {
   registrar, correosAdmins, avisar, mensajes, entregas, urlOpcional, aliasCorreo, edad, casosActivos, DOMINIO_CORREO_DEV,
 } from '../casos.js';
+import { moduloActivo, exigirModulo } from '../modulos.js';
 
 const CAMPOS_DEV_CASO = `c.id, c.titulo, c.descripcion, c.tipo, c.plazo, c.enlaces, c.estado, c.pago_dev, c.moneda,
   c.instrucciones_dev, c.entrega_estimada, c.creado_en, c.actualizado_en`;
@@ -44,7 +45,9 @@ export function rutasDev({ db, config, correo }) {
     return p;
   }
 
-  r.get('/perfil', (req, res) => res.json({ perfil: perfil(req.usuario.id), dominio: DOMINIO_CORREO_DEV }));
+  r.get('/perfil', (req, res) => res.json({
+    perfil: perfil(req.usuario.id), dominio: DOMINIO_CORREO_DEV, correos_abiertos: moduloActivo(db, config, 'correos_dev'),
+  }));
 
   r.put('/perfil', (req, res) => {
     const b = req.body ?? {};
@@ -67,6 +70,7 @@ export function rutasDev({ db, config, correo }) {
 
   // Pide un correo nombre@furbytes.xyz. Un admin lo activa a mano.
   r.post('/correo', (req, res) => {
+    exigirModulo(db, config, 'correos_dev', 'Las solicitudes de correo @furbytes.xyz están cerradas por ahora.');
     const alias = aliasCorreo(req.body?.alias);
     transaccion(db, () => {
       const p = perfil(req.usuario.id);

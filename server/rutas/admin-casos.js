@@ -9,6 +9,7 @@ import {
   DOMINIO_CORREO_DEV,
 } from '../casos.js';
 import { urlsVarias } from './cliente-casos.js';
+import { moduloActivo, listaModulos, fijarModulo } from '../modulos.js';
 
 const ENTERO = (v, campo, { min = 0, max = 1000 } = {}) => {
   const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v;
@@ -43,6 +44,7 @@ export function rutasAdminCasos({ db, config, correo }) {
 
   // Quién puede recibir un caso: admins activos y devs aprobados (los menores, con autorización vigente).
   function candidatos(casoId) {
+    const menoresOk = moduloActivo(db, config, 'menores');
     const h = hoy();
     const admins = db.prepare(`SELECT id, nombre, email FROM usuarios WHERE rol = 'admin' AND activo = 1 ORDER BY nombre`).all()
       .map((a) => ({ id: a.id, tipo: 'admin', nombre: a.nombre || a.email, activos: casosActivos(db, a.id, casoId), disponible: true }));
@@ -53,7 +55,7 @@ export function rutasAdminCasos({ db, config, correo }) {
         const menor = edad(d.fecha_nacimiento, h) < 18;
         const activos = casosActivos(db, d.id, casoId);
         let motivo = null;
-        if (menor && !config.menoresHabilitados) motivo = 'menor de edad (menores deshabilitados)';
+        if (menor && !menoresOk) motivo = 'menor de edad (menores deshabilitados)';
         else if (menor && !d.consentimiento_en) motivo = 'falta la autorización del tutor';
         else if (activos >= d.max_casos) motivo = `límite de ${d.max_casos} caso(s) activo(s)`;
         return {
@@ -281,7 +283,7 @@ export function rutasAdminCasos({ db, config, correo }) {
       const pendiente = db.prepare(`SELECT moneda, SUM(monto) AS total FROM pagos_dev WHERE dev_id = ? AND estado = 'pendiente' GROUP BY moneda`).all(id);
       return { ...d, pago_pendiente: pendiente };
     });
-    res.json({ devs, menores_habilitados: config.menoresHabilitados });
+    res.json({ devs, menores_habilitados: moduloActivo(db, config, 'menores') });
   });
 
   r.get('/devs/:id', (req, res) => {
@@ -373,6 +375,17 @@ export function rutasAdminCasos({ db, config, correo }) {
       ruta: '/portal/dev/#ganancias', boton: 'Ver mis ganancias',
     });
     res.json({ ok: true });
+  });
+
+  // ------------------------------------------------------------------ módulos
+  r.get('/modulos', (req, res) => res.json({ modulos: listaModulos(db, config) }));
+
+  r.put('/modulos/:clave', (req, res) => {
+    const clave = String(req.params.clave);
+    const activo = booleano(req.body?.activo, 'Activo');
+    fijarModulo(db, clave, activo);
+    registrar(db, req.usuario.id, activo ? 'modulo_activado' : 'modulo_desactivado', { entidad: 'modulo', detalle: clave });
+    res.json({ modulos: listaModulos(db, config) });
   });
 
   // ------------------------------------------------------------------ actividad

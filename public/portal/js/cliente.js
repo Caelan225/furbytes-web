@@ -43,8 +43,8 @@ const vistas = {
   },
 
   async casos() {
-    const { casos } = await api('GET', '/api/cliente/casos');
-    const zona = el('div', { class: location.hash === '#casos/nuevo' ? '' : 'oculto' });
+    const { casos, abierto } = await api('GET', '/api/cliente/casos');
+    const zona = el('div', { class: abierto && location.hash === '#casos/nuevo' ? '' : 'oculto' });
     const msg = el('div', { class: 'msg izq' });
     const form = el('form', { novalidate: true },
       el('div', { class: 'form-grid' },
@@ -68,8 +68,8 @@ const vistas = {
     });
     zona.append(panel('Nuevo caso', el('p', { class: 'hint' }, 'Lo revisamos y te enviamos una cotización. Tú decides si la aceptas.'), form));
     vista.replaceChildren(
-      cabecera('Mis casos', el('button', { class: 'btn primary sm', type: 'button', onclick: () => zona.classList.toggle('oculto') }, 'Nuevo caso')),
-      zona,
+      cabecera('Mis casos', abierto ? el('button', { class: 'btn primary sm', type: 'button', onclick: () => zona.classList.toggle('oculto') }, 'Nuevo caso') : null),
+      abierto ? zona : el('div', { class: 'aviso' }, 'Por ahora no estamos recibiendo casos nuevos. Si lo necesitas, escríbenos por correo.'),
       panel(null, tabla(
         [{ titulo: 'Caso' }, { titulo: 'Estado' }, { titulo: 'Enviado' }, { titulo: 'Precio', clase: 'num' }],
         casos.map((c) => [el('a', { href: `#caso/${c.id}` }, `#${c.id} · ${c.titulo}`), etiqueta(c.estado), diaLocal(c.creado_en),

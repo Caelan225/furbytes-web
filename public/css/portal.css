@@ -146,3 +146,13 @@ table.tabla { width: 100%; border-collapse: collapse; font-size: .92rem; }
 label.check { display: flex; align-items: center; gap: 8px; margin: 10px 0; }
 .auth.auth-ancho { max-width: 560px; }
 .auth textarea { width: 100%; }
+.modulo { display: flex; gap: 16px; align-items: flex-start; padding: 14px 0; border-top: 1px solid var(--border); }
+.modulo:first-of-type { border-top: 0; padding-top: 0; }
+.modulo-texto p { margin: 4px 0 0; }
+.aviso-texto { color: var(--amber); }
+.interruptor { appearance: none; width: 42px; height: 24px; border-radius: 999px; background: var(--border); position: relative; cursor: pointer; flex: none; margin-top: 2px; transition: background .15s; }
+.interruptor::after { content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #e6edf3; transition: transform .15s; }
+.interruptor:checked { background: var(--green); }
+.interruptor:checked::after { transform: translateX(18px); }
+.interruptor:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.interruptor:disabled { opacity: .6; cursor: wait; }

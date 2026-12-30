@@ -8,6 +8,7 @@ import { correoVerificacion, correoRestablecer, correoAviso } from '../plantilla
 import { hoyISO } from '../facturas.js';
 import { aliasDev, edad, registrar, correosAdmins, avisar, urlOpcional } from '../casos.js';
 import { transaccion, AHORA_SQL } from '../db.js';
+import { moduloActivo, estadoModulos } from '../modulos.js';
 
 const ENLACE_NO_VALIDO = 'El enlace no es válido, ya se usó o ha caducado. Pide uno nuevo.';
 
@@ -73,10 +74,12 @@ export function rutasAuth({ db, config, limites, correo }) {
 
   // Registro público de clientes. Con correo configurado, la cuenta queda pendiente hasta que se
   // confirma el correo con el enlace enviado; sin correo, se activa y se inicia sesión al momento.
-  r.get('/registro', (req, res) => res.json({ abierto: config.registroAbierto, verificacion: correo.configurado }));
+  r.get('/modulos', (req, res) => res.json({ modulos: estadoModulos(db, config) }));
+
+  r.get('/registro', (req, res) => res.json({ abierto: moduloActivo(db, config, 'registro'), verificacion: correo.configurado }));
 
   r.post('/registro', async (req, res) => {
-    if (!config.registroAbierto) throw new ErrorHttp(403, 'El registro está cerrado. Escríbeme y te creo una cuenta.');
+    if (!moduloActivo(db, config, 'registro')) throw new ErrorHttp(403, 'El registro está cerrado. Escríbeme y te creo una cuenta.');
     const ip = ipCliente(req, config);
     if (limites.registroIp.bloqueado(ip)) throw demasiados(res, limites.registroIp, ip);
     // Cada intento cuenta, salga bien o mal: limita la creación masiva de cuentas.
@@ -114,15 +117,15 @@ export function rutasAuth({ db, config, limites, correo }) {
 
   // ---------------------------------------------------------------- postulación de desarrolladores
   // Cuenta con rol "dev" en estado "postulando": entra al portal de devs, pero no recibe casos hasta
-  // que un admin la aprueba. Los menores de edad solo pueden postular si config.menoresHabilitados,
+  // que un admin la aprueba. Los menores de edad solo pueden postular si el módulo "menores" está activo,
   // y entonces necesitan un tutor, que recibe una invitación para crear su cuenta y dar su autorización.
   r.get('/postulacion', (req, res) => res.json({
-    abierta: config.postulacionAbierta, menores: config.menoresHabilitados, edad_minima: config.edadMinima,
+    abierta: moduloActivo(db, config, 'postulacion'), menores: moduloActivo(db, config, 'menores'), edad_minima: config.edadMinima,
     verificacion: correo.configurado,
   }));
 
   r.post('/postulacion', async (req, res) => {
-    if (!config.postulacionAbierta) throw new ErrorHttp(403, 'Las postulaciones están cerradas por ahora.');
+    if (!moduloActivo(db, config, 'postulacion')) throw new ErrorHttp(403, 'Las postulaciones están cerradas por ahora.');
     const ip = ipCliente(req, config);
     if (limites.registroIp.bloqueado(ip)) throw demasiados(res, limites.registroIp, ip);
     limites.registroIp.fallo(ip);
@@ -143,7 +146,7 @@ export function rutasAuth({ db, config, limites, correo }) {
     const años = edad(d.nacimiento, hoyISO(config.zona));
     if (años < 0 || años > 100) throw new ErrorHttp(400, 'Fecha de nacimiento: revisa la fecha.');
     const menor = años < 18;
-    if (menor && !config.menoresHabilitados) {
+    if (menor && !moduloActivo(db, config, 'menores')) {
       throw new ErrorHttp(400, 'Por ahora solo aceptamos postulaciones de mayores de 18 años. ¡Pronto abriremos para menores!');
     }
     if (años < config.edadMinima) throw new ErrorHttp(400, `Debes tener al menos ${config.edadMinima} años para postular.`);

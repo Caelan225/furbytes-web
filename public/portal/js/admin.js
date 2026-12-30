@@ -857,7 +857,7 @@ async function vistaDev(id) {
   const fijar = (estado) => accion(msgC, () => api('PUT', `/api/admin/devs/${x.id}/correo`, { alias: aliasC.value.trim().toLowerCase(), estado }));
   const correo = panel(`Correo @${dominio}`,
     el('p', {}, 'Estado: ', etiqueta(x.correo_estado), x.correo_furbytes ? ` · ${x.correo_furbytes}` : ''),
-    el('p', { class: 'hint' }, `Primero crea la dirección en tu proveedor de correo (p. ej. un reenvío a ${x.email}) y después actívala aquí.`),
+    el('p', { class: 'hint' }, `Antes de activarla, en Cloudflare → Email Routing de furbytes.xyz: 1) en "Direcciones de destino" agrega ${x.email} (Cloudflare le envía un correo para confirmarla); 2) en "Reglas de enrutamiento" crea ${aliasC.value || x.alias}@${dominio} → ${x.email}. Después pulsa Activar.`),
     campo('dirección', aliasC), msgC,
     el('div', { class: 'acciones' },
       x.correo_estado === 'activo' ? boton('Desactivar', 'ghost sm', () => fijar('desactivado')) : boton('Activar', 'primary sm', () => fijar('activo')),
@@ -928,6 +928,46 @@ async function vistaActividad() {
     'Sin actividad todavía.')));
 }
 
+// ===================================================================== módulos
+async function vistaModulos() {
+  const { modulos } = await api('GET', '/api/admin/modulos');
+  const filas = modulos.map((m) => {
+    const msg = el('span', { class: 'hint' });
+    const interruptor = el('input', { type: 'checkbox', class: 'interruptor', checked: m.activo, 'aria-label': m.nombre });
+    interruptor.addEventListener('change', async () => {
+      const activo = interruptor.checked;
+      if (activo && m.aviso && !confirm(`${m.nombre}: ${m.aviso}\n\n¿Activarlo de todas formas?`)) {
+        interruptor.checked = false;
+        return;
+      }
+      interruptor.disabled = true;
+      try {
+        await api('PUT', `/api/admin/modulos/${m.clave}`, { activo });
+        estado.replaceChildren(etiqueta(activo ? 'activo' : 'cancelado'));
+        estado.firstChild.textContent = activo ? 'activo' : 'apagado';
+        mensaje(msg, 'Guardado.', 'ok');
+      } catch (e) {
+        interruptor.checked = !activo;
+        mensaje(msg, e.message);
+      } finally {
+        interruptor.disabled = false;
+      }
+    });
+    const estado = el('span', {}, etiqueta(m.activo ? 'activo' : 'cancelado'));
+    estado.firstChild.textContent = m.activo ? 'activo' : 'apagado';
+    return el('div', { class: 'modulo' },
+      el('label', { class: 'modulo-control' }, interruptor),
+      el('div', { class: 'modulo-texto' },
+        el('div', {}, el('strong', {}, m.nombre), ' ', estado),
+        el('p', { class: 'hint' }, m.descripcion),
+        m.aviso ? el('p', { class: 'hint aviso-texto' }, `⚠ ${m.aviso}`) : null,
+        msg));
+  });
+  vista.replaceChildren(cabecera('Módulos'),
+    el('p', { class: 'hint' }, 'Activa o apaga partes del sitio. El cambio es inmediato y queda en el registro de actividad.'),
+    panel(null, ...filas));
+}
+
 // ===================================================================== enrutado
 const vistas = {
   resumen: vistaResumen,
@@ -945,6 +985,7 @@ const vistas = {
   dev: vistaDev,
   'pagos-dev': vistaPagosDev,
   actividad: vistaActividad,
+  modulos: vistaModulos,
 };
 const NAV = { cliente: 'clientes', factura: 'facturas', caso: 'casos', dev: 'devs' };
 

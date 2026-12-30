@@ -4,6 +4,7 @@ import express from 'express';
 import { ErrorHttp, texto, fecha, id as validarId } from '../validar.js';
 import { transaccion, AHORA_SQL } from '../db.js';
 import { registrar, correosAdmins, avisar, mensajes, urlOpcional, ESTADOS_FINALES } from '../casos.js';
+import { moduloActivo, exigirModulo } from '../modulos.js';
 
 const CAMPOS_CLIENTE = `id, titulo, descripcion, tipo, presupuesto, plazo, enlaces, estado, precio, moneda, cotizacion,
   entrega_estimada, mensaje_entrega, factura_id, creado_en, actualizado_en`;
@@ -19,10 +20,14 @@ export function rutasClienteCasos({ db, config, correo }) {
   }
 
   r.get('/casos', (req, res) => {
-    res.json({ casos: db.prepare(`SELECT ${CAMPOS_CLIENTE} FROM casos WHERE cliente_id = ? ORDER BY creado_en DESC, id DESC`).all(req.usuario.id) });
+    res.json({
+      casos: db.prepare(`SELECT ${CAMPOS_CLIENTE} FROM casos WHERE cliente_id = ? ORDER BY creado_en DESC, id DESC`).all(req.usuario.id),
+      abierto: moduloActivo(db, config, 'casos'),
+    });
   });
 
   r.post('/casos', (req, res) => {
+    exigirModulo(db, config, 'casos', 'Por ahora no estamos recibiendo casos nuevos. Escríbenos por correo.');
     const b = req.body ?? {};
     const d = {
       titulo: texto(b.titulo, 'Título', { max: 150, requerido: true }),

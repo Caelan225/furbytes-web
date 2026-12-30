@@ -102,7 +102,7 @@ const vistas = {
   },
 
   async perfil() {
-    const { perfil: p, dominio } = await api('GET', '/api/dev/perfil');
+    const { perfil: p, dominio, correos_abiertos: correosAbiertos } = await api('GET', '/api/dev/perfil');
     const msg = el('div', { class: 'msg izq' });
     const form = el('form', { novalidate: true },
       el('div', { class: 'form-grid' },
@@ -129,6 +129,8 @@ const vistas = {
     const correo = [el('p', {}, 'Estado: ', etiqueta(p.correo_estado), p.correo_furbytes ? ` · ${p.correo_furbytes}` : '')];
     if (p.correo_estado === 'activo') {
       correo.push(el('p', { class: 'hint' }, 'Tu correo está activo. Úsalo para tu trabajo con furbytes.'));
+    } else if (!correosAbiertos) {
+      correo.push(el('p', { class: 'hint' }, 'Las solicitudes de correo están cerradas por ahora.'));
     } else {
       const entrada = el('input', { name: 'alias', value: p.correo_alias || p.alias, maxlength: 32, pattern: '[a-z0-9._-]+' });
       const formCorreo = el('form', { novalidate: true },

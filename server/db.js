@@ -284,6 +284,12 @@ const MIGRACIONES = [
   );
   CREATE INDEX actividad_fecha ON actividad(creado_en);
   ` },
+  // 5: ajustes editables desde el panel (módulos activables).
+  `CREATE TABLE ajustes (
+    clave          TEXT PRIMARY KEY,
+    valor          TEXT NOT NULL,
+    actualizado_en TEXT NOT NULL DEFAULT ${AHORA}
+  );`,
 ];
 
 export function abrirDb(ruta) {

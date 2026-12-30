@@ -6,7 +6,7 @@
 <title>furbytes — desarrollador de software</title>
 <meta name="description" content="furbytes.xyz: desarrollo web, plataformas a medida, backend e ingeniería inversa. Disponible para proyectos freelance.">
 <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="css/estilo.css?v=8">
+<link rel="stylesheet" href="css/estilo.css?v=9">
 </head>
 <body>
 <div class="layout">
@@ -37,7 +37,7 @@
     <div class="side-label">cuenta</div>
     <nav>
       <a href="/portal/">Iniciar sesión</a>
-      <a href="/portal/registro.html">Registrarse</a>
+      <a href="/portal/registro.html" data-modulo="registro">Registrarse</a>
     </nav>
     <div class="side-foot">
       <a class="btn primary" href="contacto.html">Hablemos de tu proyecto</a>
@@ -59,7 +59,7 @@
       <span class="crumb"><span class="green">furbytes</span>@xyz:~$ whoami</span>
       <span class="spacer"></span>
       <a class="btn ghost cuenta" href="/portal/">Iniciar sesión</a>
-      <a class="btn ghost cuenta" href="/portal/registro.html">Registrarse</a>
+      <a class="btn ghost cuenta" href="/portal/registro.html" data-modulo="registro">Registrarse</a>
       <a class="btn primary" href="contacto.html">Contactar</a>
     </header>
 
@@ -218,7 +218,7 @@
             <p class="legal"><b>furbytes.xyz</b> — un juego de palabras entre <em>furry</em> y <em>bytes</em>. Portfolio de desarrollo de software: webs y plataformas a medida, backend, ingeniería inversa y herramientas.</p>
           </div>
           <nav><strong>Navegación</strong><a href="index.html#servicios">Servicios</a><a href="index.html#stack">Stack</a><a href="index.html#proyectos">Proyectos</a><a href="index.html#proceso">Cómo trabajo</a><a href="contacto.html#faq">FAQ</a></nav>
-          <nav><strong>Contacto</strong><a href="contacto.html">Contactar</a><a href="https://github.com/Caelan225" target="_blank" rel="noopener">GitHub</a><a href="contacto.html#gpg">Clave GPG</a><a href="/portal/">Iniciar sesión</a><a href="/portal/registro.html">Registrarse</a></nav>
+          <nav><strong>Contacto</strong><a href="contacto.html">Contactar</a><a href="https://github.com/Caelan225" target="_blank" rel="noopener">GitHub</a><a href="contacto.html#gpg">Clave GPG</a><a href="/portal/">Iniciar sesión</a><a href="/portal/registro.html" data-modulo="registro">Registrarse</a></nav>
         </div>
         <p class="copy">© 2026 furbytes · desarrollo de software.</p>
       </div>
@@ -226,5 +226,6 @@
   </div>
 </div>
 <script src="js/menu.js"></script>
+<script src="/js/modulos.js" defer></script>
 </body>
 </html>
