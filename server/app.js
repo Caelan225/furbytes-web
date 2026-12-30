@@ -3,7 +3,7 @@
 import express from 'express';
 import path from 'node:path';
 import { cabecerasSeguridad } from './seguridad.js';
-import { middlewareSesion, protegerCsrf, requiereRol, forwardAuth } from './sesiones.js';
+import { middlewareSesion, protegerCsrf, requiereRol, requiereSesion, forwardAuth } from './sesiones.js';
 import { Limitador } from './limitador.js';
 import { ErrorHttp } from './validar.js';
 import { rutasAuth } from './rutas/auth.js';
@@ -15,6 +15,8 @@ import { rutasAdminCasos } from './rutas/admin-casos.js';
 import { rutasAdminUsuarios } from './rutas/admin-usuarios.js';
 import { crearCorreo } from './correo.js';
 import { crearCloudflare } from './cloudflare.js';
+import { rutaEntrante, rutasCorreo } from './buzon.js';
+import { rutasAdminCorreo } from './rutas/admin-correo.js';
 import { revisarVencimientos } from './avisos.js';
 import { registrar } from './casos.js';
 
@@ -82,12 +84,16 @@ export function crearApp({ db, config, correo = crearCorreo(config), cloudflare 
   // Forward-auth de Traefik para proteger el panel de Coolify (GET, sin CSRF ni límite de intentos).
   app.get('/portal/api/forward-auth', forwardAuth(config));
 
+  // Correos entrantes desde el Worker de Cloudflare (autenticado con un secreto; sin sesión ni CSRF).
+  app.post('/api/correo/entrante', ...rutaEntrante({ db }));
+
   const api = express.Router();
   api.use((req, res, next) => {
     res.set('Cache-Control', 'no-store');
     next();
   });
   api.use(protegerCsrf(config));
+  api.use('/correo/enviar', express.json({ limit: '15mb' }));
   api.use(express.json({ limit: '100kb' }));
   // "Ver como": en solo lectura se rechaza cualquier cambio; con escritura, cada cambio queda en Actividad
   // a nombre del admin que lo hizo.
@@ -107,7 +113,8 @@ export function crearApp({ db, config, correo = crearCorreo(config), cloudflare 
   api.use('/cliente', requiereRol('cliente'), rutasCliente({ db, config }), rutasClienteCasos({ db, config, correo }));
   api.use('/dev', requiereRol('dev'), rutasDev({ db, config, correo }));
   api.use('/tutor', requiereRol('tutor'), rutasTutor({ db, config, correo }));
-  api.use('/admin', requiereRol('admin'), rutasAdmin({ db, config, correo }), rutasAdminCasos({ db, config, correo, cloudflare }), rutasAdminUsuarios({ db, config, correo }));
+  api.use('/admin', requiereRol('admin'), rutasAdmin({ db, config, correo }), rutasAdminCasos({ db, config, correo, cloudflare }), rutasAdminUsuarios({ db, config, correo }), rutasAdminCorreo({ db, config, cloudflare }));
+  api.use('/correo', requiereSesion, rutasCorreo({ db, correo }));
   api.use((req, res) => res.status(404).json({ error: 'No encontrado.' }));
   app.use('/api', api);
 

@@ -4,6 +4,7 @@ import {
   dinero, importes, fecha, hoyLocal, etiqueta, enlaceFactura, errorEnVista, marcarNav, aTextoImporte, aCentimos,
   PERIODICIDAD, METODOS, formularioClave, pasosCaso, hiloMensajes, listaEnlaces, fechaHora, diaLocal,
 } from './comun.js?v=12';
+import { vistaCorreo, contadorCorreo } from './webmail.js?v=1';
 
 const vista = document.getElementById('vista');
 let opciones = null;
@@ -1176,6 +1177,45 @@ async function vistaActividad() {
 }
 
 // ===================================================================== módulos
+// ===================================================================== correo
+async function vistaCorreoAdmin() {
+  const { partes } = { partes: location.hash.slice(1).split('?')[0].split('/') };
+  if (partes[1]) {
+    await vistaCorreo(vista);
+    return contadorCorreo();
+  }
+  const cfg = await api('GET', '/api/admin/correo');
+  const msg = el('div', { class: 'msg izq' });
+  const aliasIn = el('input', { value: cfg.origen === 'admin' ? cfg.buzon : '', maxlength: 32, placeholder: 'tu-nombre' });
+  const config = [];
+  if (!cfg.cloudflare) {
+    config.push(el('p', { class: 'aviso' }, 'Falta CLOUDFLARE_API_TOKEN en el servidor: sin él no se pueden recibir correos en el portal.'));
+  } else if (!cfg.worker) {
+    config.push(el('div', { class: 'aviso' },
+      el('p', {}, 'Para recibir los correos aquí (y no solo reenviarlos), instala el Worker de correo en Cloudflare. Los buzones activos pasarán a entregarse en el portal.'),
+      el('p', { class: 'hint' }, 'El token necesita además el permiso "Cuenta → Workers Scripts → Edit".'),
+      boton('Instalar Worker de correo', 'primary sm', () => accion(msg, async () => {
+        const r = await api('POST', '/api/admin/correo/worker', {});
+        if (r.fallos.length) alert(`Worker instalado. No se pudieron mover ${r.fallos.length} buzón(es):\n${r.fallos.join('\n')}`);
+      }))));
+  }
+  config.push(cfg.origen === 'dev'
+    ? el('p', { class: 'hint' }, `Usas ${cfg.buzon}@${cfg.dominio}, el correo de tu ficha de dev (se gestiona en Devs).`)
+    : el('div', {},
+      el('p', { class: 'hint' }, 'Tu buzón de administrador. Puedes usar direcciones como contacto@, soporte@ o tu nombre.'),
+      el('div', { class: 'form-grid' }, campo(`dirección (@${cfg.dominio})`, aliasIn)),
+      el('div', { class: 'acciones' },
+        boton(cfg.buzon ? 'Cambiar dirección' : 'Crear mi buzón', 'primary sm', () => accion(msg, () => api('PUT', '/api/admin/correo/buzon', { alias: aliasIn.value.trim().toLowerCase() }))),
+        cfg.origen === 'admin' ? boton('Quitar mi buzón', 'ghost sm', () => {
+          if (!confirm('¿Quitar tu buzón? Dejarás de recibir correos en esa dirección (los guardados se mantienen).')) return;
+          accion(msg, () => api('DELETE', '/api/admin/correo/buzon'));
+        }) : null)));
+  const ajustes = el('details', { class: 'panel-plegable', open: !cfg.buzon || (cfg.cloudflare && !cfg.worker) }, el('summary', {}, 'Configuración del correo'), ...config, msg);
+  await vistaCorreo(vista, { sinBuzon: el('p', { class: 'hint' }, 'Créalo en "Configuración del correo", arriba.') });
+  vista.insertBefore(ajustes, vista.children[1] || null);
+  contadorCorreo();
+}
+
 async function vistaModulos() {
   const { modulos } = await api('GET', '/api/admin/modulos');
   const filas = modulos.map((m) => {
@@ -1233,6 +1273,7 @@ const vistas = {
   'pagos-dev': vistaPagosDev,
   actividad: vistaActividad,
   modulos: vistaModulos,
+  correo: vistaCorreoAdmin,
   usuario: vistaUsuario,
 };
 const NAV = { cliente: 'clientes', factura: 'facturas', caso: 'casos', dev: 'devs', usuario: 'cuentas' };
@@ -1252,6 +1293,8 @@ async function enrutar() {
 
 const usuario = await exigirSesion('admin');
 activarCerrarSesion(usuario);
+contadorCorreo();
+setInterval(contadorCorreo, 60_000);
 window.addEventListener('hashchange', enrutar);
 vista.replaceChildren(el('p', { class: 'vacio' }, 'Cargando…'));
 enrutar();

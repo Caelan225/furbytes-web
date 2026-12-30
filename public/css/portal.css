@@ -163,3 +163,23 @@ label.check { display: flex; align-items: center; gap: 8px; margin: 10px 0; }
 .ver-como.escritura { background: #4a1414; border-bottom-color: var(--red); color: #ffd1d1; }
 .ver-como .acciones { margin: 0; }
 .roles-extra { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+
+/* Webmail */
+.contador { display: inline-block; min-width: 18px; padding: 0 6px; margin-left: 6px; border-radius: 9px; background: var(--accent, #4f8cff); color: #fff; font-size: .72rem; line-height: 18px; text-align: center; }
+.correo-barra { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.correo-barra input[type=search] { max-width: 260px; }
+.correo-carpetas { display: flex; gap: 6px; }
+.correo-carpetas a { padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border); color: inherit; text-decoration: none; font-size: .9rem; }
+.correo-carpetas a.active { background: var(--border); font-weight: 600; }
+.correo-lista { display: flex; flex-direction: column; }
+.correo-fila { display: grid; grid-template-columns: minmax(120px, 220px) 1fr auto; gap: 12px; padding: 10px 8px; border-bottom: 1px solid var(--border); color: inherit; text-decoration: none; align-items: baseline; }
+.correo-fila:hover { background: rgba(127,127,127,.08); }
+.correo-fila .quien, .correo-fila .asunto { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.correo-fila .asunto strong { font-weight: 500; }
+.correo-fila .extracto, .correo-fila .meta { color: var(--muted, #8b949e); font-size: .88rem; }
+.correo-fila.sin-leer .quien, .correo-fila.sin-leer .asunto strong { font-weight: 700; }
+.correo-html { width: 100%; min-height: 480px; height: 65vh; border: 1px solid var(--border); border-radius: 10px; background: #fff; margin-top: 10px; resize: vertical; }
+.correo-texto { white-space: pre-wrap; word-break: break-word; font-family: inherit; margin-top: 10px; }
+.correo-adjuntos { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-top: 14px; align-items: center; }
+.correo-cabecera { margin-bottom: 10px; }
+@media (max-width: 700px) { .correo-fila { grid-template-columns: 1fr auto; } .correo-fila .asunto { grid-column: 1 / -1; } }

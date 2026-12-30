@@ -58,7 +58,7 @@ describe('correo de dev con Cloudflare', () => {
     assert.deepEqual(cf.reglas[0].matchers, [{ type: 'literal', field: 'to', value: 'pixel@furbytes.xyz' }]);
     assert.deepEqual(cf.reglas[0].actions, [{ type: 'forward', value: ['dev.personal@ejemplo.com'] }]);
     const e = await admin.get(`/api/admin/devs/${devId}/correo/cloudflare`);
-    assert.deepEqual(e.datos.estado, { regla: 'activa', reenvia_a: 'dev.personal@ejemplo.com', destino_agregado: true, destino_verificado: false });
+    assert.deepEqual(e.datos.estado, { al_buzon: false, regla: 'activa', reenvia_a: 'dev.personal@ejemplo.com', destino_agregado: true, destino_verificado: false });
   });
 
   test('activar de nuevo no duplica nada', async () => {
@@ -108,5 +108,43 @@ describe('correo de dev sin token de Cloudflare', () => {
     const r = await admin.put(`/api/admin/devs/${devId}/correo`, { alias: 'pixel', estado: 'activo' });
     assert.equal(r.estado, 200);
     assert.equal(r.datos.dev.correo_estado, 'activo');
+  });
+});
+
+describe('Worker de correo', () => {
+  let t, admin, devId, cf;
+  before(async () => {
+    cf = { scripts: {}, reglas: [] };
+    const base = (url, opts) => {
+      const ruta = new URL(url).pathname.replace('/client/v4', '');
+      if (ruta.includes('/workers/scripts/')) {
+        cf.scripts[ruta.split('/').pop()] = opts.body;
+        return new Response(JSON.stringify({ success: true, result: {} }));
+      }
+      if (ruta === '/zones') return new Response(JSON.stringify({ success: true, result: [{ id: 'z' }] }));
+      if (ruta.endsWith('/rules') && opts.method === 'GET') return new Response(JSON.stringify({ success: true, result: cf.reglas }));
+      if (ruta.endsWith('/rules') && opts.method === 'POST') { cf.reglas.push({ id: String(cf.reglas.length + 1), ...JSON.parse(opts.body) }); return new Response(JSON.stringify({ success: true, result: {} })); }
+      if (ruta.includes('/rules/') && opts.method === 'PUT') { const id = ruta.split('/').pop(); const i = cf.reglas.findIndex((r) => r.id === id); cf.reglas[i] = { id, ...JSON.parse(opts.body) }; return new Response(JSON.stringify({ success: true, result: {} })); }
+      if (ruta.includes('/addresses')) return new Response(JSON.stringify({ success: true, result: opts.method === 'GET' ? [] : { email: 'x' } }));
+      return new Response('{}', { status: 404 });
+    };
+    t = await montar({ CLOUDFLARE_API_TOKEN: 'token-de-prueba' }, { fetchCloudflare: async (u, o) => base(u, o) });
+    await t.crearUsuario({ email: 'dueno@ejemplo.com', rol: 'admin', nombre: 'Dueño' });
+    devId = await t.crearUsuario({ email: 'dev@ejemplo.com', rol: 'dev' });
+    t.db.prepare(`INSERT INTO devs (usuario_id, alias, habilidades, fecha_nacimiento, estado) VALUES (?, 'pixel', 'js', '1999-01-01', 'aprobado')`).run(devId);
+    admin = t.nuevoCliente();
+    await admin.login('dueno@ejemplo.com');
+    await admin.put(`/api/admin/devs/${devId}/correo`, { alias: 'pixel', estado: 'activo' });
+  });
+  after(() => t.cerrar());
+
+  test('instalar el Worker sube el script y pasa los buzones al portal', async () => {
+    assert.equal(cf.reglas[0].actions[0].type, 'forward');
+    const r = await admin.post('/api/admin/correo/worker', {});
+    assert.equal(r.estado, 200);
+    assert.equal(r.datos.buzones, 1);
+    assert.ok(cf.scripts['furbytes-correo']);
+    assert.deepEqual(cf.reglas[0].actions, [{ type: 'worker', value: ['furbytes-correo'] }]);
+    assert.equal((await admin.get('/api/admin/correo')).datos.worker, true);
   });
 });

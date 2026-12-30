@@ -10,6 +10,7 @@ import {
 } from '../casos.js';
 import { urlsVarias } from './cliente-casos.js';
 import { moduloActivo, listaModulos, fijarModulo } from '../modulos.js';
+import { aliasLibre, workerInstalado, NOMBRE_WORKER } from '../buzon.js';
 
 const ENTERO = (v, campo, { min = 0, max = 1000 } = {}) => {
   const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v;
@@ -350,14 +351,12 @@ export function rutasAdminCasos({ db, config, correo, cloudflare = { configurado
     const antes = obtenerDev(id);
     const estado = opcion(req.body?.estado, 'Estado del correo', ESTADOS_CORREO);
     const alias = estado === 'sin_solicitar' ? null : aliasCorreo(req.body?.alias ?? antes.correo_alias);
-    if (alias && db.prepare('SELECT 1 AS si FROM devs WHERE correo_alias = ? AND usuario_id <> ?').get(alias, id)) {
-      throw new ErrorHttp(409, 'Esa dirección ya la tiene otro dev.');
-    }
+    if (alias) aliasLibre(db, alias, id);
     let destinoVerificado = null;
     if (cloudflare.configurado) {
       const aliasAnterior = antes.correo_alias;
       if (aliasAnterior && aliasAnterior !== alias) await cloudflare.quitar(aliasAnterior);
-      if (estado === 'activo') destinoVerificado = (await cloudflare.activar(alias, antes.email)).destino_verificado;
+      if (estado === 'activo') destinoVerificado = (await cloudflare.activar(alias, antes.email, { worker: workerInstalado(db) ? NOMBRE_WORKER : null })).destino_verificado;
       else if (estado === 'desactivado' && alias) await cloudflare.desactivar(alias);
       else if (estado === 'sin_solicitar' && aliasAnterior) await cloudflare.quitar(aliasAnterior);
     }
@@ -367,7 +366,9 @@ export function rutasAdminCasos({ db, config, correo, cloudflare = { configurado
       avisar(ctx, antes.email, {
         nombre: antes.nombre, asunto: 'Tu correo de furbytes está activo',
         parrafos: [
-          `Ya puedes usar ${alias}@${DOMINIO_CORREO_DEV} para tu trabajo con furbytes: lo que llegue ahí se reenvía a este correo.`,
+          workerInstalado(db)
+            ? `Ya puedes usar ${alias}@${DOMINIO_CORREO_DEV} para tu trabajo con furbytes: entra a tu portal de dev → Correo para leer y enviar.`
+            : `Ya puedes usar ${alias}@${DOMINIO_CORREO_DEV} para tu trabajo con furbytes: lo que llegue ahí se reenvía a este correo.`,
           ...(destinoVerificado === false ? ['Cloudflare te enviará (o ya te envió) un correo para confirmar esta dirección: ábrelo y confírmala para que el reenvío empiece a funcionar.'] : []),
         ],
         ruta: '/portal/dev/#perfil', boton: 'Ver mi perfil',

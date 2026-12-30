@@ -299,6 +299,44 @@ const MIGRACIONES = [
   -- 'Ver como': un admin entra al panel de otra cuenta, en solo lectura o con escritura.
   ALTER TABLE sesiones ADD COLUMN como_usuario_id INTEGER REFERENCES usuarios(id) ON DELETE SET NULL;
   ALTER TABLE sesiones ADD COLUMN como_escritura INTEGER NOT NULL DEFAULT 0;`,
+  // 7: webmail de los correos @furbytes.xyz (recibidos vía Worker de Cloudflare, enviados vía Resend).
+  `CREATE TABLE correos (
+    id             INTEGER PRIMARY KEY,
+    usuario_id     INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+    carpeta        TEXT NOT NULL DEFAULT 'entrada' CHECK (carpeta IN ('entrada', 'enviados', 'papelera')),
+    origen         TEXT NOT NULL DEFAULT 'entrada' CHECK (origen IN ('entrada', 'enviados')),
+    de             TEXT NOT NULL DEFAULT '',
+    de_nombre      TEXT NOT NULL DEFAULT '',
+    para           TEXT NOT NULL DEFAULT '',
+    cc             TEXT NOT NULL DEFAULT '',
+    responder_a    TEXT NOT NULL DEFAULT '',
+    asunto         TEXT NOT NULL DEFAULT '',
+    texto          TEXT NOT NULL DEFAULT '',
+    html           TEXT,
+    message_id     TEXT,
+    en_respuesta_a TEXT,
+    referencias    TEXT NOT NULL DEFAULT '',
+    leido          INTEGER NOT NULL DEFAULT 0,
+    tamano         INTEGER NOT NULL DEFAULT 0,
+    fecha          TEXT NOT NULL DEFAULT ${AHORA}
+  );
+  CREATE INDEX correos_buzon ON correos (usuario_id, carpeta, fecha DESC);
+  CREATE TABLE correo_adjuntos (
+    id        INTEGER PRIMARY KEY,
+    correo_id INTEGER NOT NULL REFERENCES correos(id) ON DELETE CASCADE,
+    nombre    TEXT NOT NULL DEFAULT 'adjunto',
+    tipo      TEXT NOT NULL DEFAULT 'application/octet-stream',
+    tamano    INTEGER NOT NULL DEFAULT 0,
+    cid       TEXT,
+    datos     BLOB NOT NULL
+  );
+  CREATE INDEX correo_adjuntos_correo ON correo_adjuntos (correo_id);
+  -- Buzón de los admins (el de los devs vive en devs.correo_alias).
+  CREATE TABLE buzones (
+    usuario_id INTEGER PRIMARY KEY REFERENCES usuarios(id) ON DELETE CASCADE,
+    alias      TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    creado_en  TEXT NOT NULL DEFAULT ${AHORA}
+  );`,
 ];
 
 export function abrirDb(ruta) {

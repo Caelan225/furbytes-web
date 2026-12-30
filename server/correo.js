@@ -35,6 +35,16 @@ export function crearCorreo(config, { transporte = null } = {}) {
 
   return {
     configurado,
+    // Envío desde un buzón @furbytes.xyz (webmail): se espera el resultado y un fallo se informa a quien envía.
+    async enviarComo({ de, para, cc, asunto, texto, messageId, inReplyTo, references, adjuntos = [] }) {
+      if (!tx) throw Object.assign(new Error('El envío de correos no está configurado en el servidor (SMTP).'), { estado: 503 });
+      await tx.sendMail({
+        from: de, to: para, cc: cc || undefined, subject: asunto, text: texto, messageId,
+        inReplyTo: inReplyTo || undefined, references: references || undefined,
+        attachments: adjuntos.map((a) => ({ filename: a.nombre, content: a.datos, contentType: a.tipo })),
+      });
+      return messageId;
+    },
     // Envía en segundo plano. Devuelve la promesa por si quien llama quiere esperarla.
     enviar(mensaje) {
       const p = entregar(mensaje).finally(() => enCurso.delete(p));
@@ -54,7 +64,10 @@ export function transporteMemoria() {
   return {
     enviados,
     async sendMail(m) {
-      enviados.push({ to: m.to, subject: m.subject, text: m.text, html: m.html, from: m.from });
+      enviados.push({
+        to: m.to, subject: m.subject, text: m.text, html: m.html, from: m.from, cc: m.cc,
+        inReplyTo: m.inReplyTo, references: m.references, messageId: m.messageId, attachments: m.attachments,
+      });
       return { messageId: `prueba-${enviados.length}` };
     },
   };

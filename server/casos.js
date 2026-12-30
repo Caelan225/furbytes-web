@@ -19,13 +19,13 @@ const RESERVADOS = new Set([
 
 export const DOMINIO_CORREO_DEV = 'furbytes.xyz';
 
-export function aliasCorreo(v, campo = 'Correo @furbytes.xyz') {
+export function aliasCorreo(v, campo = 'Correo @furbytes.xyz', { reservados = false } = {}) {
   const s = String(v ?? '').trim().toLowerCase();
   if (!/^[a-z0-9](?:[a-z0-9._-]{0,30}[a-z0-9])?$/.test(s) || /[._-]{2}/.test(s)) {
     throw new ErrorHttp(400, `${campo}: usa de 2 a 32 letras, números, puntos o guiones (sin acentos ni espacios).`);
   }
   if (s.length < 2) throw new ErrorHttp(400, `${campo}: mínimo 2 caracteres.`);
-  if (RESERVADOS.has(s)) throw new ErrorHttp(400, `${campo}: esa dirección está reservada.`);
+  if (!reservados && RESERVADOS.has(s)) throw new ErrorHttp(400, `${campo}: esa dirección está reservada.`);
   return s;
 }
 

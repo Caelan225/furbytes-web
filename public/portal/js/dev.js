@@ -3,6 +3,7 @@ import {
   api, exigirSesion, activarCerrarSesion, el, campo, leerFormulario, mensaje, tabla, cabecera, tarjeta, panel,
   dinero, importes, fecha, etiqueta, errorEnVista, marcarNav, formularioClave, pasosCaso, hiloMensajes, listaEnlaces, fechaHora, diaLocal,
 } from './comun.js?v=12';
+import { vistaCorreo, contadorCorreo } from './webmail.js?v=1';
 
 const vista = document.getElementById('vista');
 
@@ -28,6 +29,11 @@ function tablaCasos(casos, vacio) {
 }
 
 const vistas = {
+  async correo() {
+    await vistaCorreo(vista);
+    contadorCorreo();
+  },
+
   async resumen() {
     const { perfil: p, casos, ganancias } = await api('GET', '/api/dev/resumen');
     const pendiente = ganancias.filter((g) => g.estado === 'pendiente').map((g) => ({ moneda: g.moneda, importe: g.total }));
@@ -158,7 +164,7 @@ const vistas = {
 };
 
 async function enrutar() {
-  const nombre = location.hash.slice(1).split('/')[0];
+  const nombre = location.hash.slice(1).split('?')[0].split('/')[0];
   const clave = Object.hasOwn(vistas, nombre) ? nombre : 'resumen';
   marcarNav(clave === 'caso' ? 'casos' : clave);
   vista.replaceChildren(el('p', { class: 'vacio' }, 'Cargando…'));
@@ -173,3 +179,5 @@ const usuario = await exigirSesion('dev');
 activarCerrarSesion(usuario);
 window.addEventListener('hashchange', enrutar);
 enrutar();
+contadorCorreo();
+setInterval(contadorCorreo, 60_000);
