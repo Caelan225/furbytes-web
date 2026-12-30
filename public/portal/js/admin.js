@@ -1066,7 +1066,7 @@ async function vistaDevs() {
 }
 
 async function vistaDev(id) {
-  const { dev: x, casos, pagos, dominio } = await api('GET', `/api/admin/devs/${encodeURIComponent(id)}`);
+  const { dev: x, casos, pagos, dominio, cloudflare } = await api('GET', `/api/admin/devs/${encodeURIComponent(id)}`);
   const msg = el('div', { class: 'msg izq' });
   const form = el('form', { novalidate: true },
     el('div', { class: 'form-grid' },
@@ -1084,14 +1084,28 @@ async function vistaDev(id) {
     accion(msg, () => api('PUT', `/api/admin/devs/${x.id}`, { ...d, activo: d.activo === 'true', max_casos: Number(d.max_casos), horas_semana: Number(d.horas_semana), porcentaje: Number(d.porcentaje) }), { exito: 'Guardado.' });
   });
 
-  // Correo @furbytes.xyz: activación manual
+  // Correo @furbytes.xyz: automático con Cloudflare (si hay token) o manual
   const msgC = el('div', { class: 'msg izq' });
+  const estadoCf = el('div', { class: 'hint' });
+  if (cloudflare && x.correo_alias) {
+    estadoCf.textContent = 'Consultando Cloudflare…';
+    api('GET', `/api/admin/devs/${x.id}/correo/cloudflare`).then((r) => {
+      if (r.error) return estadoCf.replaceChildren(el('span', { class: 'err' }, `Cloudflare: ${r.error}`));
+      const e = r.estado;
+      estadoCf.replaceChildren(el('dl', { class: 'dl' },
+        el('dt', {}, 'regla en Cloudflare'), el('dd', {}, e.regla, e.reenvia_a ? ` → ${e.reenvia_a}` : ''),
+        el('dt', {}, 'destino'), el('dd', {}, !e.destino_agregado ? 'no agregado' : e.destino_verificado ? 'confirmado ✓' : 'esperando que el dev confirme el correo de Cloudflare')));
+    }).catch((e) => { estadoCf.textContent = e.message; });
+  }
+  const textoAyuda = cloudflare
+    ? `Automático: al activar se agrega ${x.email} como destino en Cloudflare (le llega un correo para confirmarlo) y se crea la regla de reenvío. Desactivar apaga la regla y Quitar la borra.`
+    : null;
   const aliasC = el('input', { value: x.correo_alias || x.alias, maxlength: 32 });
   const fijar = (estado) => accion(msgC, () => api('PUT', `/api/admin/devs/${x.id}/correo`, { alias: aliasC.value.trim().toLowerCase(), estado }));
   const correo = panel(`Correo @${dominio}`,
     el('p', {}, 'Estado: ', etiqueta(x.correo_estado), x.correo_furbytes ? ` · ${x.correo_furbytes}` : ''),
-    el('p', { class: 'hint' }, `Antes de activarla, en Cloudflare → Email Routing de furbytes.xyz: 1) en "Direcciones de destino" agrega ${x.email} (Cloudflare le envía un correo para confirmarla); 2) en "Reglas de enrutamiento" crea ${aliasC.value || x.alias}@${dominio} → ${x.email}. Después pulsa Activar.`),
-    campo('dirección', aliasC), msgC,
+    textoAyuda ? el('p', { class: 'hint' }, textoAyuda) : el('p', { class: 'hint' }, `Antes de activarla, en Cloudflare → Email Routing de furbytes.xyz: 1) en "Direcciones de destino" agrega ${x.email} (Cloudflare le envía un correo para confirmarla); 2) en "Reglas de enrutamiento" crea ${aliasC.value || x.alias}@${dominio} → ${x.email}. Después pulsa Activar.`),
+    estadoCf, campo('dirección', aliasC), msgC,
     el('div', { class: 'acciones' },
       x.correo_estado === 'activo' ? boton('Desactivar', 'ghost sm', () => fijar('desactivado')) : boton('Activar', 'primary sm', () => fijar('activo')),
       x.correo_estado !== 'sin_solicitar' ? boton('Quitar', 'ghost sm', () => fijar('sin_solicitar')) : null));

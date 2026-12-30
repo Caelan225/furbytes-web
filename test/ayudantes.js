@@ -3,13 +3,17 @@ import { crearApp } from '../server/app.js';
 import { abrirDb } from '../server/db.js';
 import { leerConfig } from '../server/config.js';
 import { hashClave } from '../server/seguridad.js';
+import { crearCloudflare } from '../server/cloudflare.js';
 
 export const CLAVE = 'una-clave-de-prueba-larga';
 
-export async function montar(env = {}, { correo } = {}) {
+export async function montar(env = {}, { correo, fetchCloudflare } = {}) {
   const config = leerConfig({ COOKIE_SECURE: 'false', DB_PATH: ':memory:', PUBLIC_URL: 'https://www.furbytes.xyz', ...env });
   const db = abrirDb(':memory:');
-  const app = crearApp(correo ? { db, config, correo } : { db, config });
+  const extra = {};
+  if (correo) extra.correo = correo;
+  if (fetchCloudflare) extra.cloudflare = crearCloudflare(config, { fetch: fetchCloudflare });
+  const app = crearApp({ db, config, ...extra });
   const servidor = await new Promise((resolve) => {
     const s = app.listen(0, '127.0.0.1', () => resolve(s));
   });

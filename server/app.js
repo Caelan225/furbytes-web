@@ -14,12 +14,13 @@ import { rutasDev, rutasTutor } from './rutas/dev.js';
 import { rutasAdminCasos } from './rutas/admin-casos.js';
 import { rutasAdminUsuarios } from './rutas/admin-usuarios.js';
 import { crearCorreo } from './correo.js';
+import { crearCloudflare } from './cloudflare.js';
 import { revisarVencimientos } from './avisos.js';
 import { registrar } from './casos.js';
 
 const DIR_PUBLICO = path.join(import.meta.dirname, '..', 'public');
 
-export function crearApp({ db, config, correo = crearCorreo(config) }) {
+export function crearApp({ db, config, correo = crearCorreo(config), cloudflare = crearCloudflare(config) }) {
   const app = express();
   app.disable('x-powered-by');
   // Detrás de Cloudflare Tunnel + Traefik: req.ip se toma de X-Forwarded-For.
@@ -106,7 +107,7 @@ export function crearApp({ db, config, correo = crearCorreo(config) }) {
   api.use('/cliente', requiereRol('cliente'), rutasCliente({ db, config }), rutasClienteCasos({ db, config, correo }));
   api.use('/dev', requiereRol('dev'), rutasDev({ db, config, correo }));
   api.use('/tutor', requiereRol('tutor'), rutasTutor({ db, config, correo }));
-  api.use('/admin', requiereRol('admin'), rutasAdmin({ db, config, correo }), rutasAdminCasos({ db, config, correo }), rutasAdminUsuarios({ db, config, correo }));
+  api.use('/admin', requiereRol('admin'), rutasAdmin({ db, config, correo }), rutasAdminCasos({ db, config, correo, cloudflare }), rutasAdminUsuarios({ db, config, correo }));
   api.use((req, res) => res.status(404).json({ error: 'No encontrado.' }));
   app.use('/api', api);
 

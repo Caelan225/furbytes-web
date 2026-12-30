@@ -93,6 +93,8 @@ El TLS termina en Cloudflare. Desde ahí el tráfico viaja por Cloudflare Tunnel
 | `EMISOR_NOMBRE`, `EMISOR_RUT`, `EMISOR_CORREO`, `EMISOR_WEB`, `EMISOR_DIRECCION` | `furbytes`, —, `xnicolasvegacl@proton.me`, `furbytes.xyz`, — | Datos del emisor en la factura |
 | `NOTA_FACTURA` | aviso de documento no tributario | Pie de las facturas |
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | *(vacío)* | Primer admin: solo se usan en el arranque si **no existe ningún admin** |
+| `CLOUDFLARE_API_TOKEN` | *(vacío)* | Opcional. Token de Cloudflare con permisos **Cuenta → Email Routing Addresses → Edit**, **Zona → Email Routing Rules → Edit** y **Zona → Zona → Read** (zona furbytes.xyz). Con él, activar/desactivar/quitar el correo @furbytes.xyz de un dev crea, apaga o borra el reenvío en Cloudflare. Sin él, se configura a mano |
+| `CLOUDFLARE_ACCOUNT_ID` / `CLOUDFLARE_ZONE_ID` | *(cuenta de furbytes / se busca sola)* | Solo si cambian la cuenta o la zona de Cloudflare |
 | `REGISTRO_ABIERTO` | `1` | `0` desactiva el registro público en `/portal/registro.html` (las cuentas solo las crea el admin) |
 | `REGISTRO_MAX_IP` | `5` | Registros permitidos por IP cada hora |
 | `SMTP_HOST` | — | Servidor SMTP. Sin él (o sin `SMTP_PASS`) no se envían correos y el registro no pide confirmación. Resend: `smtp.resend.com` |

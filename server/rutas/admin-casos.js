@@ -23,7 +23,7 @@ function sumarDias(iso, dias) {
   return d.toISOString().slice(0, 10);
 }
 
-export function rutasAdminCasos({ db, config, correo }) {
+export function rutasAdminCasos({ db, config, correo, cloudflare = { configurado: false } }) {
   const r = express.Router();
   const ctx = { correo, config };
   const hoy = () => hoyISO(config.zona);
@@ -293,7 +293,20 @@ export function rutasAdminCasos({ db, config, correo }) {
       casos: db.prepare('SELECT id, titulo, estado, pago_dev, moneda, actualizado_en FROM casos WHERE asignado_a = ? ORDER BY actualizado_en DESC').all(d.id),
       pagos: db.prepare(`SELECT p.*, c.titulo AS caso_titulo FROM pagos_dev p LEFT JOIN casos c ON c.id = p.caso_id WHERE p.dev_id = ? ORDER BY p.creado_en DESC`).all(d.id),
       dominio: DOMINIO_CORREO_DEV,
+      cloudflare: cloudflare.configurado,
     });
+  });
+
+  // Estado real del reenvío en Cloudflare (aparte, para no frenar la ficha si Cloudflare tarda).
+  r.get('/devs/:id/correo/cloudflare', async (req, res) => {
+    const d = obtenerDev(validarId(req.params.id, 'Dev'));
+    if (!cloudflare.configurado) return res.json({ configurado: false });
+    if (!d.correo_alias) return res.json({ configurado: true, estado: null });
+    try {
+      res.json({ configurado: true, estado: await cloudflare.estado(d.correo_alias, d.email) });
+    } catch (e) {
+      res.json({ configurado: true, error: e.message });
+    }
   });
 
   r.put('/devs/:id', (req, res) => {
@@ -330,8 +343,9 @@ export function rutasAdminCasos({ db, config, correo }) {
     res.json({ dev: obtenerDev(id) });
   });
 
-  // Correo nombre@furbytes.xyz: el admin lo activa a mano después de configurarlo (p. ej. con un reenvío).
-  r.put('/devs/:id/correo', (req, res) => {
+  // Correo nombre@furbytes.xyz. Con CLOUDFLARE_API_TOKEN el reenvío se crea, apaga o borra en Cloudflare
+  // antes de guardar el estado; sin token, el admin lo configura a mano.
+  r.put('/devs/:id/correo', async (req, res) => {
     const id = validarId(req.params.id, 'Dev');
     const antes = obtenerDev(id);
     const estado = opcion(req.body?.estado, 'Estado del correo', ESTADOS_CORREO);
@@ -339,16 +353,27 @@ export function rutasAdminCasos({ db, config, correo }) {
     if (alias && db.prepare('SELECT 1 AS si FROM devs WHERE correo_alias = ? AND usuario_id <> ?').get(alias, id)) {
       throw new ErrorHttp(409, 'Esa dirección ya la tiene otro dev.');
     }
+    let destinoVerificado = null;
+    if (cloudflare.configurado) {
+      const aliasAnterior = antes.correo_alias;
+      if (aliasAnterior && aliasAnterior !== alias) await cloudflare.quitar(aliasAnterior);
+      if (estado === 'activo') destinoVerificado = (await cloudflare.activar(alias, antes.email)).destino_verificado;
+      else if (estado === 'desactivado' && alias) await cloudflare.desactivar(alias);
+      else if (estado === 'sin_solicitar' && aliasAnterior) await cloudflare.quitar(aliasAnterior);
+    }
     db.prepare(`UPDATE devs SET correo_alias = ?, correo_estado = ?, actualizado_en = ${AHORA_SQL} WHERE usuario_id = ?`).run(alias, estado, id);
     registrar(db, req.usuario.id, 'correo_dev', { entidad: 'dev', id, detalle: `${alias ?? '—'}: ${estado}` });
     if (estado === 'activo' && antes.correo_estado !== 'activo') {
       avisar(ctx, antes.email, {
         nombre: antes.nombre, asunto: 'Tu correo de furbytes está activo',
-        parrafos: [`Ya puedes usar ${alias}@${DOMINIO_CORREO_DEV} para tu trabajo con furbytes.`],
+        parrafos: [
+          `Ya puedes usar ${alias}@${DOMINIO_CORREO_DEV} para tu trabajo con furbytes: lo que llegue ahí se reenvía a este correo.`,
+          ...(destinoVerificado === false ? ['Cloudflare te enviará (o ya te envió) un correo para confirmar esta dirección: ábrelo y confírmala para que el reenvío empiece a funcionar.'] : []),
+        ],
         ruta: '/portal/dev/#perfil', boton: 'Ver mi perfil',
       });
     }
-    res.json({ dev: obtenerDev(id) });
+    res.json({ dev: obtenerDev(id), destino_verificado: destinoVerificado });
   });
 
   // ------------------------------------------------------------------ pagos a devs

@@ -98,6 +98,13 @@ export function leerConfig(env = process.env) {
     postulacionAbierta: env.POSTULACION_ABIERTA !== '0',
     menoresHabilitados: booleano(env.MENORES_HABILITADOS, false),
     edadMinima: numero(env.EDAD_MINIMA, 15, { min: 1 }),
+    // Email Routing de Cloudflare para los correos @furbytes.xyz de los devs (opcional).
+    cloudflare: {
+      token: env.CLOUDFLARE_API_TOKEN || '',
+      cuentaId: env.CLOUDFLARE_ACCOUNT_ID || '04e91ccdfc341d6edef7e9c396f98a03',
+      zonaId: env.CLOUDFLARE_ZONE_ID || '',
+      dominio: 'furbytes.xyz',
+    },
     adminEmail: env.ADMIN_EMAIL || '',
     adminPassword: env.ADMIN_PASSWORD || '',
   };
