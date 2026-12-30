@@ -2,9 +2,11 @@
 import express from 'express';
 import { hashClave, verificarClave, tokenAleatorio, ipCliente } from '../seguridad.js';
 import { crearSesion, borrarSesion, borrarSesionesDe, opcionesCookie, requiereSesion, validarNext } from '../sesiones.js';
-import { ErrorHttp, claveNueva, texto, email as validarEmail } from '../validar.js';
+import { ErrorHttp, claveNueva, texto, fecha, email as validarEmail } from '../validar.js';
 import { usuarioPublico, enlaceVigente, crearEnlace } from '../repositorio.js';
-import { correoVerificacion, correoRestablecer } from '../plantillas-correo.js';
+import { correoVerificacion, correoRestablecer, correoAviso } from '../plantillas-correo.js';
+import { hoyISO } from '../facturas.js';
+import { aliasDev, edad, registrar, correosAdmins, avisar, urlOpcional } from '../casos.js';
 import { transaccion, AHORA_SQL } from '../db.js';
 
 const ENLACE_NO_VALIDO = 'El enlace no es válido, ya se usó o ha caducado. Pide uno nuevo.';
@@ -109,6 +111,116 @@ export function rutasAuth({ db, config, limites, correo }) {
     res.status(201).json({ usuario: usuarioPublico(u), csrf });
   });
 
+
+  // ---------------------------------------------------------------- postulación de desarrolladores
+  // Cuenta con rol "dev" en estado "postulando": entra al portal de devs, pero no recibe casos hasta
+  // que un admin la aprueba. Los menores de edad solo pueden postular si config.menoresHabilitados,
+  // y entonces necesitan un tutor, que recibe una invitación para crear su cuenta y dar su autorización.
+  r.get('/postulacion', (req, res) => res.json({
+    abierta: config.postulacionAbierta, menores: config.menoresHabilitados, edad_minima: config.edadMinima,
+    verificacion: correo.configurado,
+  }));
+
+  r.post('/postulacion', async (req, res) => {
+    if (!config.postulacionAbierta) throw new ErrorHttp(403, 'Las postulaciones están cerradas por ahora.');
+    const ip = ipCliente(req, config);
+    if (limites.registroIp.bloqueado(ip)) throw demasiados(res, limites.registroIp, ip);
+    limites.registroIp.fallo(ip);
+    const b = req.body ?? {};
+    if (b.acepta !== true) throw new ErrorHttp(400, 'Debes aceptar las condiciones para postular.');
+    const d = {
+      nombre: texto(b.nombre, 'Nombre', { max: 120, requerido: true }),
+      email: validarEmail(b.email),
+      alias: aliasDev(b.alias),
+      nacimiento: fecha(b.fecha_nacimiento, 'Fecha de nacimiento', { requerido: true }),
+      habilidades: texto(b.habilidades, 'Habilidades', { max: 1000, requerido: true, multilinea: true }),
+      bio: texto(b.bio, 'Sobre ti', { max: 2000, multilinea: true }),
+      portafolio: urlOpcional(b.portafolio, 'Portafolio'),
+      github: urlOpcional(b.github, 'GitHub'),
+      disponibilidad: texto(b.disponibilidad, 'Disponibilidad', { max: 200 }),
+    };
+    const clave = claveNueva(b.password);
+    const años = edad(d.nacimiento, hoyISO(config.zona));
+    if (años < 0 || años > 100) throw new ErrorHttp(400, 'Fecha de nacimiento: revisa la fecha.');
+    const menor = años < 18;
+    if (menor && !config.menoresHabilitados) {
+      throw new ErrorHttp(400, 'Por ahora solo aceptamos postulaciones de mayores de 18 años. ¡Pronto abriremos para menores!');
+    }
+    if (años < config.edadMinima) throw new ErrorHttp(400, `Debes tener al menos ${config.edadMinima} años para postular.`);
+    let tutorEmail = null;
+    if (menor) {
+      tutorEmail = validarEmail(b.tutor_email, 'Correo de tu madre, padre o tutor');
+      if (tutorEmail === d.email) throw new ErrorHttp(400, 'El correo del tutor debe ser distinto del tuyo.');
+    }
+    const hash = await hashClave(clave);
+    const verificar = correo.configurado;
+
+    const resultado = transaccion(db, () => {
+      const existente = db.prepare('SELECT id, rol, verificado FROM usuarios WHERE email = ?').get(d.email);
+      if (existente && (existente.verificado === 1 || existente.rol !== 'dev')) {
+        throw new ErrorHttp(409, 'Ya existe una cuenta con ese correo. Inicia sesión o usa otro correo.');
+      }
+      const otroAlias = db.prepare('SELECT usuario_id FROM devs WHERE alias = ?').get(d.alias);
+      if (otroAlias && otroAlias.usuario_id !== existente?.id) throw new ErrorHttp(409, 'Ese alias ya está en uso. Elige otro.');
+
+      let tutorId = null;
+      let tutorNuevo = false;
+      if (tutorEmail) {
+        const t = db.prepare('SELECT id, rol FROM usuarios WHERE email = ?').get(tutorEmail);
+        if (t && t.rol !== 'tutor') throw new ErrorHttp(409, 'El correo del tutor ya tiene otro tipo de cuenta. Usa otro correo.');
+        if (t) tutorId = t.id;
+        else {
+          tutorId = Number(db.prepare(`INSERT INTO usuarios (email, rol, nombre, verificado) VALUES (?, 'tutor', '', 0)`).run(tutorEmail).lastInsertRowid);
+          tutorNuevo = true;
+        }
+      }
+
+      let id;
+      if (existente) {
+        // Postulación que nunca se confirmó: se reemplaza.
+        id = existente.id;
+        db.prepare(`UPDATE usuarios SET nombre = ?, clave_hash = ?, actualizado_en = ${AHORA_SQL} WHERE id = ?`).run(d.nombre, hash, id);
+        db.prepare('DELETE FROM devs WHERE usuario_id = ?').run(id);
+      } else {
+        id = Number(db.prepare(`INSERT INTO usuarios (email, rol, nombre, clave_hash, verificado) VALUES (?, 'dev', ?, ?, ?)`)
+          .run(d.email, d.nombre, hash, verificar ? 0 : 1).lastInsertRowid);
+      }
+      db.prepare(`INSERT INTO devs (usuario_id, alias, habilidades, bio, portafolio, github, disponibilidad, fecha_nacimiento, tutor_id, max_casos)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        .run(id, d.alias, d.habilidades, d.bio, d.portafolio, d.github, d.disponibilidad, d.nacimiento, tutorId, menor ? 1 : 2);
+      registrar(db, id, 'postulacion_dev', { entidad: 'dev', id, detalle: `${d.alias}${menor ? ' (menor de edad)' : ''}` });
+      return { id, tutorId, tutorNuevo };
+    });
+
+    if (resultado.tutorId) {
+      const ruta = resultado.tutorNuevo ? crearEnlace(db, config, req, resultado.tutorId, 'invitacion').url : `${config.publicUrl}/portal/`;
+      if (correo.configurado) {
+        correo.enviar({ para: tutorEmail, ...correoAviso({
+          asunto: 'Autorización para que tu hijo/a trabaje con furbytes',
+          parrafos: [
+            `${d.nombre} (${años} años) postuló como desarrollador/a en furbytes e indicó este correo como el de su madre, padre o tutor.`,
+            'furbytes recibe proyectos de clientes y los asigna a desarrolladores. Los menores de edad nunca tratan directamente con clientes: toda la comunicación pasa por nosotros.',
+            'Para que pueda recibir trabajos necesitamos tu autorización. Desde tu cuenta podrás darla o retirarla cuando quieras y ver sus proyectos y pagos.',
+          ],
+          boton: { texto: resultado.tutorNuevo ? 'Crear mi cuenta de tutor' : 'Entrar a mi cuenta', url: ruta },
+          nota: 'Si no conoces a esta persona, ignora este mensaje: sin tu autorización no se le asignará ningún trabajo.',
+        }, config) });
+      }
+    }
+    avisar({ correo, config }, correosAdmins(db), {
+      asunto: `Nueva postulación de dev: ${d.alias}`,
+      parrafos: [`${d.nombre} (${años} años${menor ? ', menor de edad' : ''}) postuló como dev.`, `Habilidades: ${d.habilidades.slice(0, 300)}`],
+      ruta: `/portal/admin/#dev/${resultado.id}`, boton: 'Revisar postulación',
+    });
+
+    if (verificar) {
+      enviarVerificacion(req, { id: resultado.id, email: d.email, nombre: d.nombre });
+      return res.status(201).json({ verificar: true, email: d.email, menor });
+    }
+    const csrf = iniciarSesion(req, res, resultado.id);
+    const u = db.prepare('SELECT id, email, rol, nombre FROM usuarios WHERE id = ?').get(resultado.id);
+    res.status(201).json({ usuario: usuarioPublico(u), csrf, menor });
+  });
   // Reenvía el enlace de verificación. Responde igual exista o no la cuenta.
   r.post('/registro/reenviar', (req, res) => {
     const ip = ipCliente(req, config);

@@ -161,6 +161,129 @@ const MIGRACIONES = [
     ('Difusión', 'Kit para redes sociales', 'Plantillas y plan de contenido del primer mes.', 'unico', 150),
     ('Mantención', 'Alojamiento y mantención', 'Alojamiento en el servidor de Furbytes, actualizaciones, respaldos, soporte y ajustes menores.', 'mensual', 160);
   `,
+  // 4: portal de casos con desarrolladores. Roles nuevos (dev, tutor), perfiles de dev, casos,
+  // mensajes, entregas, pagos a devs y registro de actividad. Se reconstruye "usuarios" para
+  // ampliar el CHECK del rol: se ejecuta con las claves foráneas desactivadas (ver migrar()).
+  { sinFk: true, sql: `
+  CREATE TABLE usuarios_nuevo (
+    id             INTEGER PRIMARY KEY,
+    email          TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    clave_hash     TEXT,
+    rol            TEXT NOT NULL CHECK (rol IN ('admin','cliente','dev','tutor')),
+    nombre         TEXT NOT NULL DEFAULT '',
+    empresa        TEXT NOT NULL DEFAULT '',
+    rut            TEXT NOT NULL DEFAULT '',
+    telefono       TEXT NOT NULL DEFAULT '',
+    direccion      TEXT NOT NULL DEFAULT '',
+    notas_admin    TEXT NOT NULL DEFAULT '',
+    activo         INTEGER NOT NULL DEFAULT 1 CHECK (activo IN (0,1)),
+    creado_en      TEXT NOT NULL DEFAULT ${AHORA},
+    actualizado_en TEXT NOT NULL DEFAULT ${AHORA},
+    verificado     INTEGER NOT NULL DEFAULT 1 CHECK (verificado IN (0,1))
+  );
+  INSERT INTO usuarios_nuevo (id, email, clave_hash, rol, nombre, empresa, rut, telefono, direccion, notas_admin, activo, creado_en, actualizado_en, verificado)
+    SELECT id, email, clave_hash, rol, nombre, empresa, rut, telefono, direccion, notas_admin, activo, creado_en, actualizado_en, verificado FROM usuarios;
+  DROP TABLE usuarios;
+  ALTER TABLE usuarios_nuevo RENAME TO usuarios;
+
+  CREATE TABLE devs (
+    usuario_id       INTEGER PRIMARY KEY REFERENCES usuarios(id) ON DELETE CASCADE,
+    alias            TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    habilidades      TEXT NOT NULL DEFAULT '',
+    bio              TEXT NOT NULL DEFAULT '',
+    portafolio       TEXT NOT NULL DEFAULT '',
+    github           TEXT NOT NULL DEFAULT '',
+    disponibilidad   TEXT NOT NULL DEFAULT '',
+    fecha_nacimiento TEXT NOT NULL,
+    estado           TEXT NOT NULL DEFAULT 'postulando' CHECK (estado IN ('postulando','aprobado','rechazado','suspendido')),
+    tutor_id         INTEGER REFERENCES usuarios(id) ON DELETE SET NULL,
+    consentimiento_en TEXT,
+    max_casos        INTEGER NOT NULL DEFAULT 2 CHECK (max_casos >= 0),
+    horas_semana     INTEGER NOT NULL DEFAULT 10 CHECK (horas_semana >= 0),
+    porcentaje       INTEGER NOT NULL DEFAULT 70 CHECK (porcentaje BETWEEN 0 AND 100),
+    correo_alias     TEXT UNIQUE COLLATE NOCASE,
+    correo_estado    TEXT NOT NULL DEFAULT 'sin_solicitar' CHECK (correo_estado IN ('sin_solicitar','solicitado','activo','desactivado')),
+    notas_admin      TEXT NOT NULL DEFAULT '',
+    creado_en        TEXT NOT NULL DEFAULT ${AHORA},
+    actualizado_en   TEXT NOT NULL DEFAULT ${AHORA}
+  );
+  CREATE INDEX devs_tutor ON devs(tutor_id);
+
+  CREATE TABLE casos (
+    id                INTEGER PRIMARY KEY,
+    cliente_id        INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+    titulo            TEXT NOT NULL,
+    descripcion       TEXT NOT NULL,
+    tipo              TEXT NOT NULL DEFAULT '',
+    presupuesto       TEXT NOT NULL DEFAULT '',
+    plazo             TEXT,
+    enlaces           TEXT NOT NULL DEFAULT '',
+    estado            TEXT NOT NULL DEFAULT 'recibido' CHECK (estado IN
+                        ('recibido','evaluacion','cotizado','aceptado','en_desarrollo','en_revision','entregado','cerrado','rechazado','cancelado')),
+    asignado_a        INTEGER REFERENCES usuarios(id) ON DELETE SET NULL,
+    precio            INTEGER CHECK (precio IS NULL OR precio >= 0),
+    moneda            TEXT NOT NULL DEFAULT 'CLP',
+    pago_dev          INTEGER CHECK (pago_dev IS NULL OR pago_dev >= 0),
+    cotizacion        TEXT NOT NULL DEFAULT '',
+    entrega_estimada  TEXT,
+    instrucciones_dev TEXT NOT NULL DEFAULT '',
+    mensaje_entrega   TEXT NOT NULL DEFAULT '',
+    factura_id        INTEGER REFERENCES facturas(id) ON DELETE SET NULL,
+    notas_admin       TEXT NOT NULL DEFAULT '',
+    creado_en         TEXT NOT NULL DEFAULT ${AHORA},
+    actualizado_en    TEXT NOT NULL DEFAULT ${AHORA}
+  );
+  CREATE INDEX casos_cliente ON casos(cliente_id);
+  CREATE INDEX casos_asignado ON casos(asignado_a);
+
+  -- canal "cliente": cliente <-> furbytes; canal "dev": dev <-> furbytes. Cliente y dev nunca se ven.
+  CREATE TABLE caso_mensajes (
+    id        INTEGER PRIMARY KEY,
+    caso_id   INTEGER NOT NULL REFERENCES casos(id) ON DELETE CASCADE,
+    autor_id  INTEGER REFERENCES usuarios(id) ON DELETE SET NULL,
+    canal     TEXT NOT NULL CHECK (canal IN ('cliente','dev')),
+    texto     TEXT NOT NULL,
+    creado_en TEXT NOT NULL DEFAULT ${AHORA}
+  );
+  CREATE INDEX caso_mensajes_caso ON caso_mensajes(caso_id, canal);
+
+  CREATE TABLE caso_entregas (
+    id          INTEGER PRIMARY KEY,
+    caso_id     INTEGER NOT NULL REFERENCES casos(id) ON DELETE CASCADE,
+    dev_id      INTEGER REFERENCES usuarios(id) ON DELETE SET NULL,
+    nota        TEXT NOT NULL DEFAULT '',
+    enlace      TEXT NOT NULL DEFAULT '',
+    estado      TEXT NOT NULL DEFAULT 'pendiente' CHECK (estado IN ('pendiente','aprobada','cambios')),
+    comentario  TEXT NOT NULL DEFAULT '',
+    creado_en   TEXT NOT NULL DEFAULT ${AHORA},
+    revisado_en TEXT
+  );
+  CREATE INDEX caso_entregas_caso ON caso_entregas(caso_id);
+
+  CREATE TABLE pagos_dev (
+    id         INTEGER PRIMARY KEY,
+    dev_id     INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+    caso_id    INTEGER REFERENCES casos(id) ON DELETE SET NULL,
+    monto      INTEGER NOT NULL CHECK (monto >= 0),
+    moneda     TEXT NOT NULL DEFAULT 'CLP',
+    estado     TEXT NOT NULL DEFAULT 'pendiente' CHECK (estado IN ('pendiente','pagado')),
+    referencia TEXT NOT NULL DEFAULT '',
+    pagado_en  TEXT,
+    creado_en  TEXT NOT NULL DEFAULT ${AHORA}
+  );
+  CREATE INDEX pagos_dev_dev ON pagos_dev(dev_id);
+
+  CREATE TABLE actividad (
+    id         INTEGER PRIMARY KEY,
+    usuario_id INTEGER REFERENCES usuarios(id) ON DELETE SET NULL,
+    accion     TEXT NOT NULL,
+    entidad    TEXT NOT NULL DEFAULT '',
+    entidad_id INTEGER,
+    detalle    TEXT NOT NULL DEFAULT '',
+    creado_en  TEXT NOT NULL DEFAULT ${AHORA}
+  );
+  CREATE INDEX actividad_fecha ON actividad(creado_en);
+  ` },
 ];
 
 export function abrirDb(ruta) {
@@ -174,13 +297,26 @@ export function abrirDb(ruta) {
   return db;
 }
 
+// Una migración puede ser texto SQL o { sinFk: true, sql }: las que reconstruyen una tabla referenciada
+// por otras se ejecutan con las claves foráneas desactivadas (si no, DROP TABLE borraría en cascada)
+// y se comprueba la integridad antes de confirmar.
 function migrar(db) {
   const actual = Number(db.prepare('PRAGMA user_version').get().user_version);
   for (let v = actual; v < MIGRACIONES.length; v++) {
-    transaccion(db, () => {
-      db.exec(MIGRACIONES[v]);
-      db.exec(`PRAGMA user_version = ${v + 1}`);
-    });
+    const m = typeof MIGRACIONES[v] === 'string' ? { sql: MIGRACIONES[v] } : MIGRACIONES[v];
+    if (m.sinFk) db.exec('PRAGMA foreign_keys = OFF;');
+    try {
+      transaccion(db, () => {
+        db.exec(m.sql);
+        if (m.sinFk) {
+          const rotas = db.prepare('PRAGMA foreign_key_check').all();
+          if (rotas.length) throw new Error(`Migración : claves foráneas rotas ().`);
+        }
+        db.exec(`PRAGMA user_version = ${v + 1}`);
+      });
+    } finally {
+      if (m.sinFk) db.exec('PRAGMA foreign_keys = ON;');
+    }
   }
 }
 

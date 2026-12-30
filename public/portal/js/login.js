@@ -1,6 +1,6 @@
 // Inicio de sesión. Con ?next=... (lo pone el forward-auth del panel de Coolify), un admin
 // vuelve a esa URL; el servidor decide si es un destino permitido.
-import { api, cargarSesion, mensaje } from './comun.js';
+import { api, cargarSesion, mensaje, inicioPorRol } from './comun.js';
 
 const form = document.getElementById('form-login');
 const msg = document.getElementById('msg');
@@ -9,7 +9,7 @@ const next = new URLSearchParams(location.search).get('next') || '';
 
 function destino(usuario, redireccion) {
   if (redireccion) return redireccion;
-  return usuario.rol === 'admin' ? '/portal/admin/' : '/portal/panel.html';
+  return inicioPorRol(usuario.rol);
 }
 
 try {

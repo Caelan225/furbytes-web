@@ -1,5 +1,5 @@
 // Confirmación del correo desde el enlace enviado al registrarse (#verificacion=TOKEN).
-import { api, cargarSesion, mensaje } from './comun.js';
+import { api, cargarSesion, mensaje, inicioPorRol } from './comun.js';
 
 const titulo = document.getElementById('titulo');
 const subtitulo = document.getElementById('subtitulo');
@@ -20,7 +20,7 @@ if (!token) {
     titulo.textContent = 'Correo confirmado';
     subtitulo.textContent = 'Tu cuenta ya está activa. Te llevamos a tu panel…';
     mensaje(msg, 'Listo.', 'ok');
-    setTimeout(() => location.replace(r.usuario.rol === 'admin' ? '/portal/admin/' : '/portal/panel.html'), 1200);
+    setTimeout(() => location.replace(inicioPorRol(r.usuario.rol)), 1200);
   } catch (error) {
     titulo.textContent = 'No se pudo confirmar';
     subtitulo.textContent = error.message;

@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Postula como dev — furbytes</title>
+<link rel="icon" href="/img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/css/estilo.css?v=8">
+<link rel="stylesheet" href="/css/portal.css?v=5">
+</head>
+<body>
+<div class="layout">
+
+  <aside class="sidebar" id="sidebar">
+    <a class="logo" href="/">
+      <svg class="mark" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <g fill="#4d94ff"><ellipse cx="8.2" cy="14.5" rx="2.5" ry="3.3"/><ellipse cx="13" cy="10.2" rx="2.6" ry="3.5"/><ellipse cx="19" cy="10.2" rx="2.6" ry="3.5"/><ellipse cx="23.8" cy="14.5" rx="2.5" ry="3.3"/></g>
+        <path d="M16 15.5c-4.2 0-7.3 2.8-7.3 6.2 0 2.9 2.6 4.3 7.3 4.3s7.3-1.4 7.3-4.3c0-3.4-3.1-6.2-7.3-6.2Z" fill="#e6edf3"/>
+      </svg>
+      <span class="wordmark"><span class="prompt">$</span> ./furbytes<span class="cursor"></span></span>
+    </a>
+    <div class="side-label">web</div>
+    <nav>
+      <a href="/">Inicio</a>
+      <a href="/contacto.html">Contactar</a>
+      <a href="/portal/">Iniciar sesión</a>
+      <a href="/portal/registro.html">Registrarse</a>
+      <a href="/portal/postular.html" class="active">Postula como dev</a>
+    </nav>
+    <div class="side-foot">
+      <div class="side-badge">postular<br>furbytes.xyz</div>
+    </div>
+  </aside>
+  <div class="overlay" id="overlay"></div>
+
+  <div class="main-col">
+    <header class="topbar">
+      <button class="burger" aria-label="Abrir menú">☰</button>
+      <a class="logo-sm" href="/">
+        <svg class="mark" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <g fill="#4d94ff"><ellipse cx="8.2" cy="14.5" rx="2.5" ry="3.3"/><ellipse cx="13" cy="10.2" rx="2.6" ry="3.5"/><ellipse cx="19" cy="10.2" rx="2.6" ry="3.5"/><ellipse cx="23.8" cy="14.5" rx="2.5" ry="3.3"/></g>
+        <path d="M16 15.5c-4.2 0-7.3 2.8-7.3 6.2 0 2.9 2.6 4.3 7.3 4.3s7.3-1.4 7.3-4.3c0-3.4-3.1-6.2-7.3-6.2Z" fill="#e6edf3"/>
+      </svg>
+        <span>./furbytes</span>
+      </a>
+      <span class="crumb"><span class="green">furbytes</span>@xyz:~$ adduser --dev</span>
+      <span class="spacer"></span>
+      <a class="btn ghost" href="/">Volver a la web</a>
+    </header>
+
+        <main class="auth-wrap">
+      <form class="auth auth-ancho" id="form-postular" novalidate>
+        <div class="head"><span class="green">$</span> adduser --dev</div>
+        <h1>Trabaja con furbytes</h1>
+        <p class="sub">Recibimos proyectos de clientes y los asignamos a desarrolladores. Tú programas; nosotros cotizamos, tratamos con el cliente, revisamos y te pagamos tu parte.</p>
+        <div class="field"><label for="nombre">nombre</label><input id="nombre" name="nombre" type="text" autocomplete="name" maxlength="120" required></div>
+        <div class="field"><label for="alias">alias <span class="muted">(es lo que verán los clientes)</span></label><input id="alias" name="alias" type="text" maxlength="32" required placeholder="ej.: pixeldev"></div>
+        <div class="field"><label for="email">correo</label><input id="email" name="email" type="email" autocomplete="email" maxlength="254" required></div>
+        <div class="field"><label for="fecha_nacimiento">fecha de nacimiento</label><input id="fecha_nacimiento" name="fecha_nacimiento" type="date" required></div>
+        <div class="field oculto" id="campo-tutor"><label for="tutor_email">correo de tu madre, padre o tutor</label><input id="tutor_email" name="tutor_email" type="email" maxlength="254"><div class="hint">Le pediremos su autorización antes de asignarte trabajos.</div></div>
+        <div class="field"><label for="habilidades">habilidades</label><textarea id="habilidades" name="habilidades" rows="3" maxlength="1000" required placeholder="Lenguajes, frameworks, herramientas…"></textarea></div>
+        <div class="field"><label for="bio">sobre ti <span class="muted">(opcional)</span></label><textarea id="bio" name="bio" rows="3" maxlength="2000" placeholder="Proyectos que hayas hecho, qué te gusta construir…"></textarea></div>
+        <div class="field"><label for="portafolio">portafolio <span class="muted">(opcional)</span></label><input id="portafolio" name="portafolio" type="url" placeholder="https://"></div>
+        <div class="field"><label for="github">GitHub <span class="muted">(opcional)</span></label><input id="github" name="github" type="url" placeholder="https://github.com/…"></div>
+        <div class="field"><label for="disponibilidad">disponibilidad <span class="muted">(opcional)</span></label><input id="disponibilidad" name="disponibilidad" type="text" maxlength="200" placeholder="ej.: tardes y fines de semana"></div>
+        <div class="field"><label for="password">contraseña <span class="muted">(mínimo 10 caracteres)</span></label><input id="password" name="password" type="password" autocomplete="new-password" minlength="10" required></div>
+        <div class="field"><label for="password2">repite la contraseña</label><input id="password2" name="password2" type="password" autocomplete="new-password" minlength="10" required></div>
+        <label class="check"><input type="checkbox" id="acepta" name="acepta"> Entiendo que furbytes revisa mi postulación, que no trataré directamente con clientes y que me pagarán por cada caso entregado.</label>
+        <div class="msg" id="msg" role="status" aria-live="polite"></div>
+        <button class="btn primary block" type="submit">Enviar postulación</button>
+        <div class="divider">¿ya tienes cuenta?</div>
+        <p class="alt"><a href="/portal/">Inicia sesión</a></p>
+      </form>
+    </main>
+
+
+    <footer>
+      <div class="wrap">
+        <p class="copy">© 2026 furbytes · postular · <a href="/contacto.html">contacto</a></p>
+      </div>
+    </footer>
+  </div>
+</div>
+<script src="/js/menu.js"></script>
+<script type="module" src="/portal/js/postular.js"></script>
+</body>
+</html>

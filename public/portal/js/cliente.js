@@ -2,6 +2,7 @@
 import {
   api, exigirSesion, activarCerrarSesion, el, campo, leerFormulario, mensaje, tabla, cabecera, tarjeta, panel,
   dinero, importes, fecha, etiqueta, enlaceFactura, errorEnVista, marcarNav, PERIODICIDAD, METODOS, formularioClave,
+  pasosCaso, hiloMensajes, listaEnlaces, fechaHora, diaLocal,
 } from './comun.js';
 
 const vista = document.getElementById('vista');
@@ -39,6 +40,92 @@ const vistas = {
         tarjeta('Servicios activos', String(d.servicios_activos.length))),
       panel('Facturas pendientes', tablaFacturas(d.pendientes, 'No tienes facturas pendientes. ¡Todo al día!')),
       panel('Servicios activos', tablaServicios(d.servicios_activos, 'No tienes servicios activos.')));
+  },
+
+  async casos() {
+    const { casos } = await api('GET', '/api/cliente/casos');
+    const zona = el('div', { class: location.hash === '#casos/nuevo' ? '' : 'oculto' });
+    const msg = el('div', { class: 'msg izq' });
+    const form = el('form', { novalidate: true },
+      el('div', { class: 'form-grid' },
+        campo('título *', el('input', { name: 'titulo', maxlength: 150, required: true, placeholder: 'Ej.: Tienda online para mi negocio' }), { full: true }),
+        campo('tipo de proyecto', el('input', { name: 'tipo', maxlength: 80, placeholder: 'Web, app, bot, automatización…' })),
+        campo('presupuesto aproximado', el('input', { name: 'presupuesto', maxlength: 80, placeholder: 'Opcional' })),
+        campo('fecha límite', el('input', { name: 'plazo', type: 'date' }), { ayuda: 'Opcional.' }),
+        campo('descripción *', el('textarea', { name: 'descripcion', maxlength: 5000, rows: 6, required: true,
+          placeholder: 'Cuéntanos qué necesitas, para quién es y qué debería hacer.' }), { full: true }),
+        campo('enlaces de referencia', el('textarea', { name: 'enlaces', rows: 2, placeholder: 'https://… (uno por línea)' }), { full: true })),
+      msg,
+      el('div', { class: 'acciones' }, el('button', { class: 'btn primary', type: 'submit' }, 'Enviar caso')));
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        const r = await api('POST', '/api/cliente/casos', leerFormulario(form));
+        location.hash = `#caso/${r.caso.id}`;
+      } catch (error) {
+        mensaje(msg, error.message);
+      }
+    });
+    zona.append(panel('Nuevo caso', el('p', { class: 'hint' }, 'Lo revisamos y te enviamos una cotización. Tú decides si la aceptas.'), form));
+    vista.replaceChildren(
+      cabecera('Mis casos', el('button', { class: 'btn primary sm', type: 'button', onclick: () => zona.classList.toggle('oculto') }, 'Nuevo caso')),
+      zona,
+      panel(null, tabla(
+        [{ titulo: 'Caso' }, { titulo: 'Estado' }, { titulo: 'Enviado' }, { titulo: 'Precio', clase: 'num' }],
+        casos.map((c) => [el('a', { href: `#caso/${c.id}` }, `#${c.id} · ${c.titulo}`), etiqueta(c.estado), diaLocal(c.creado_en),
+          c.precio === null ? '—' : dinero(c.precio, c.moneda)]),
+        'Todavía no has enviado casos. ¿Tienes un proyecto? Envíanoslo con "Nuevo caso".')));
+  },
+
+  async caso() {
+    const id = location.hash.split('/')[1];
+    const { caso: c, mensajes } = await api('GET', `/api/cliente/casos/${encodeURIComponent(id)}`);
+    const bloques = [cabecera(`#${c.id} · ${c.titulo}`), panel('Estado', pasosCaso(c.estado), el('p', {}, etiqueta(c.estado)))];
+    if (c.estado === 'cotizado') {
+      const msg = el('div', { class: 'msg izq' });
+      const responder = (acepta) => async () => {
+        if (!acepta && !confirm('¿Rechazar la cotización? El caso quedará cancelado.')) return;
+        try {
+          await api('POST', `/api/cliente/casos/${c.id}/cotizacion`, { acepta });
+          enrutar();
+        } catch (error) { mensaje(msg, error.message); }
+      };
+      bloques.push(panel('Cotización',
+        el('dl', { class: 'dl' }, el('dt', {}, 'precio'), el('dd', {}, el('strong', {}, dinero(c.precio, c.moneda))),
+          el('dt', {}, 'entrega estimada'), el('dd', {}, c.entrega_estimada ? fecha(c.entrega_estimada) : '—')),
+        el('p', { class: 'texto-largo' }, c.cotizacion), msg,
+        el('div', { class: 'acciones' },
+          el('button', { class: 'btn primary', type: 'button', onclick: responder(true) }, 'Aceptar cotización'),
+          el('button', { class: 'btn ghost', type: 'button', onclick: responder(false) }, 'Rechazar'))));
+    } else if (c.precio !== null) {
+      bloques.push(panel('Cotización aceptada', el('dl', { class: 'dl' },
+        el('dt', {}, 'precio'), el('dd', {}, dinero(c.precio, c.moneda)),
+        el('dt', {}, 'entrega estimada'), el('dd', {}, c.entrega_estimada ? fecha(c.entrega_estimada) : '—')),
+        el('p', { class: 'texto-largo' }, c.cotizacion)));
+    }
+    if (c.estado === 'entregado') {
+      bloques.push(panel('Entrega', el('p', { class: 'texto-largo' }, c.mensaje_entrega),
+        c.factura_id ? el('p', { class: 'hint' }, 'La factura aparecerá en "Facturas" cuando la emitamos.') : null));
+    }
+    bloques.push(panel('Tu solicitud', el('dl', { class: 'dl' },
+      el('dt', {}, 'tipo'), el('dd', {}, c.tipo || '—'),
+      el('dt', {}, 'presupuesto'), el('dd', {}, c.presupuesto || '—'),
+      el('dt', {}, 'fecha límite'), el('dd', {}, c.plazo ? fecha(c.plazo) : '—'),
+      el('dt', {}, 'enlaces'), el('dd', {}, listaEnlaces(c.enlaces)),
+      el('dt', {}, 'enviado'), el('dd', {}, fechaHora(c.creado_en))),
+    el('p', { class: 'texto-largo' }, c.descripcion)));
+    bloques.push(panel('Mensajes con furbytes', hiloMensajes(mensajes, {
+      esMio: (m) => m.autor_rol === 'cliente',
+      enviar: async (texto) => (await api('POST', `/api/cliente/casos/${c.id}/mensajes`, { texto })).mensajes,
+    })));
+    if (['recibido', 'evaluacion', 'cotizado'].includes(c.estado)) {
+      bloques.push(el('div', { class: 'acciones' }, el('button', { class: 'btn ghost sm', type: 'button', onclick: async () => {
+        if (!confirm('¿Retirar este caso?')) return;
+        try { await api('POST', `/api/cliente/casos/${c.id}/cancelar`, {}); enrutar(); } catch (error) { alert(error.message); }
+      } }, 'Retirar caso')));
+    }
+    bloques.push(el('p', {}, el('a', { href: '#casos' }, '← Volver a mis casos')));
+    vista.replaceChildren(...bloques);
   },
 
   async servicios() {
@@ -91,7 +178,7 @@ const vistas = {
 async function enrutar() {
   const nombre = location.hash.slice(1).split('/')[0];
   const clave = Object.hasOwn(vistas, nombre) ? nombre : 'resumen';
-  marcarNav(clave);
+  marcarNav(clave === 'caso' ? 'casos' : clave);
   vista.replaceChildren(el('p', { class: 'vacio' }, 'Cargando…'));
   try {
     await vistas[clave]();

@@ -1,12 +1,12 @@
 // Registro público de clientes: crea la cuenta y deja la sesión iniciada.
-import { api, cargarSesion, mensaje } from './comun.js';
+import { api, cargarSesion, mensaje, inicioPorRol } from './comun.js';
 
 const form = document.getElementById('form-registro');
 const msg = document.getElementById('msg');
 
 try {
   const usuario = await cargarSesion();
-  if (usuario) location.replace(usuario.rol === 'admin' ? '/portal/admin/' : '/portal/panel.html');
+  if (usuario) location.replace(inicioPorRol(usuario.rol));
   const { abierto } = await api('GET', '/api/registro');
   if (!abierto) {
     mensaje(msg, 'El registro está cerrado por ahora. Escríbeme y te creo una cuenta.');

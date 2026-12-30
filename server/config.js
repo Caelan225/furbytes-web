@@ -93,6 +93,11 @@ export function leerConfig(env = process.env) {
     },
     // Registro público de clientes (REGISTRO_ABIERTO=0 lo desactiva).
     registroAbierto: env.REGISTRO_ABIERTO !== '0',
+    // Portal de casos con desarrolladores. Los menores de edad quedan bloqueados hasta revisar la parte
+    // legal (MENORES_HABILITADOS=1 los permite, con autorización de un tutor y desde EDAD_MINIMA).
+    postulacionAbierta: env.POSTULACION_ABIERTA !== '0',
+    menoresHabilitados: booleano(env.MENORES_HABILITADOS, false),
+    edadMinima: numero(env.EDAD_MINIMA, 15, { min: 1 }),
     adminEmail: env.ADMIN_EMAIL || '',
     adminPassword: env.ADMIN_PASSWORD || '',
   };

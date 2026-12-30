@@ -123,3 +123,8 @@ export function correoRecordatorio({ nombre, factura, saldo, vencida, url }, con
     boton: { texto: 'Ver la factura', url },
   });
 }
+
+// Aviso genérico del portal de casos: un asunto, párrafos y un botón al portal.
+export function correoAviso({ nombre, asunto, parrafos, boton = null, nota = null }, config) {
+  return componer({ config, asunto: `${asunto} · furbytes`, saludo: hola(nombre), parrafos, boton, nota });
+}

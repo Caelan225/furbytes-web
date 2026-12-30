@@ -2,7 +2,7 @@
 import {
   api, exigirSesion, activarCerrarSesion, el, campo, selector, leerFormulario, mensaje, tabla, cabecera, tarjeta, panel,
   dinero, importes, fecha, hoyLocal, etiqueta, enlaceFactura, errorEnVista, marcarNav, aTextoImporte, aCentimos,
-  PERIODICIDAD, METODOS, formularioClave,
+  PERIODICIDAD, METODOS, formularioClave, pasosCaso, hiloMensajes, listaEnlaces, fechaHora, diaLocal,
 } from './comun.js';
 
 const vista = document.getElementById('vista');
@@ -642,6 +642,292 @@ async function vistaCuenta() {
     panel('Cambiar contraseña', formularioClave()));
 }
 
+// ===================================================================== casos
+const ESTADOS_CASO_UI = ['recibido', 'evaluacion', 'cotizado', 'aceptado', 'en_desarrollo', 'en_revision', 'entregado', 'cerrado', 'rechazado', 'cancelado'];
+const ETIQ_CASO = { evaluacion: 'en evaluación', en_desarrollo: 'en desarrollo', en_revision: 'en revisión' };
+
+async function vistaCasos() {
+  const filtro = new URLSearchParams(location.hash.split('?')[1] || '').get('estado') || '';
+  const { casos, conteo } = await api('GET', `/api/admin/casos${filtro ? `?estado=${encodeURIComponent(filtro)}` : ''}`);
+  const sel = selector('estado', [['', 'Todos'], ...ESTADOS_CASO_UI.map((e) => [e, `${ETIQ_CASO[e] || e} (${conteo[e] || 0})`])], filtro);
+  sel.addEventListener('change', () => ir(sel.value ? `#casos?estado=${sel.value}` : '#casos'));
+  const porAtender = (conteo.recibido || 0) + (conteo.aceptado || 0) + (conteo.en_revision || 0);
+  vista.replaceChildren(
+    cabecera('Casos', sel),
+    el('div', { class: 'stats' },
+      tarjeta('Por atender', String(porAtender), { tono: porAtender ? 'warn' : 'ok', detalle: 'recibidos, aceptados sin asignar y entregas por revisar' }),
+      tarjeta('En desarrollo', String((conteo.en_desarrollo || 0) + (conteo.en_revision || 0))),
+      tarjeta('Entregados', String(conteo.entregado || 0))),
+    panel(null, tabla(
+      [{ titulo: 'Caso' }, { titulo: 'Cliente' }, { titulo: 'Estado' }, { titulo: 'Asignado' }, { titulo: 'Actualizado' }, { titulo: 'Precio', clase: 'num' }],
+      casos.map((c) => [enlace(`#caso/${c.id}`, `#${c.id} · ${c.titulo}`), nombreCliente(c), etiqueta(c.estado),
+        c.asignado_a ? (c.asignado_alias || c.asignado_nombre || '—') : '—', diaLocal(c.actualizado_en),
+        c.precio === null ? '—' : dinero(c.precio, c.moneda)]),
+      'No hay casos todavía. Los clientes los envían desde su portal.')));
+}
+
+async function vistaCaso(id) {
+  const d = await api('GET', `/api/admin/casos/${encodeURIComponent(id)}`);
+  const c = d.caso;
+  const enMarcha = ['aceptado', 'en_desarrollo', 'en_revision'].includes(c.estado);
+  const bloques = [cabecera(`#${c.id} · ${c.titulo}`, enlace('#casos', '← Casos')),
+    panel('Estado', pasosCaso(c.estado), el('p', {}, etiqueta(c.estado),
+      c.asignado_a ? ` · asignado a ${c.asignado_alias || c.asignado_nombre}${c.asignado_rol === 'admin' ? ' (furbytes)' : ''}` : ' · sin asignar'))];
+
+  // Solicitud del cliente
+  bloques.push(panel('Solicitud', el('dl', { class: 'dl' },
+    el('dt', {}, 'cliente'), el('dd', {}, enlace(`#cliente/${c.cliente_id}`, nombreCliente(c)), ` · ${c.cliente_email}`),
+    el('dt', {}, 'tipo'), el('dd', {}, c.tipo || '—'),
+    el('dt', {}, 'presupuesto'), el('dd', {}, c.presupuesto || '—'),
+    el('dt', {}, 'fecha límite'), el('dd', {}, c.plazo ? fecha(c.plazo) : '—'),
+    el('dt', {}, 'enlaces'), el('dd', {}, listaEnlaces(c.enlaces)),
+    el('dt', {}, 'recibido'), el('dd', {}, fechaHora(c.creado_en))),
+  el('p', { class: 'texto-largo' }, c.descripcion)));
+
+  // Cotización
+  if (['recibido', 'evaluacion', 'cotizado'].includes(c.estado)) {
+    const msg = el('div', { class: 'msg izq' });
+    const mon = c.moneda || 'CLP';
+    const form = el('form', { novalidate: true },
+      el('div', { class: 'form-grid' },
+        campo('precio *', el('input', { name: 'precio', inputmode: 'decimal', value: c.precio === null ? '' : aTextoImporte(c.precio, mon) })),
+        campo('moneda', selector('moneda', opcionesLista(opciones.monedas), mon)),
+        campo('entrega estimada', el('input', { name: 'entrega_estimada', type: 'date', value: c.entrega_estimada || '' })),
+        campo('detalle para el cliente *', el('textarea', { name: 'cotizacion', rows: 5, maxlength: 5000 }, c.cotizacion || ''), { full: true })),
+      msg, el('div', { class: 'acciones' }, boton(c.estado === 'cotizado' ? 'Actualizar cotización' : 'Enviar cotización', 'primary', null, 'submit')));
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      accion(msg, () => api('POST', `/api/admin/casos/${c.id}/cotizar`, leerFormulario(form)));
+    });
+    bloques.push(panel(c.estado === 'cotizado' ? 'Cotización enviada (esperando respuesta del cliente)' : 'Cotizar', form));
+  } else if (c.precio !== null) {
+    bloques.push(panel('Cotización', el('dl', { class: 'dl' },
+      el('dt', {}, 'precio'), el('dd', {}, dinero(c.precio, c.moneda)),
+      el('dt', {}, 'entrega estimada'), el('dd', {}, c.entrega_estimada ? fecha(c.entrega_estimada) : '—'),
+      el('dt', {}, 'pago al dev'), el('dd', {}, c.pago_dev === null ? '—' : dinero(c.pago_dev, c.moneda))),
+    el('p', { class: 'texto-largo' }, c.cotizacion || '')));
+  }
+
+  // Asignación
+  if (enMarcha) {
+    const msg = el('div', { class: 'msg izq' });
+    const selQuien = selector('usuario_id', [['', 'Elige…'], ...d.candidatos.map((x) => [String(x.id),
+      `${x.tipo === 'admin' ? 'furbytes · ' : ''}${x.nombre}${x.tipo === 'dev' ? ` (${x.activos}/${x.max_casos}${x.menor ? ', menor' : ''})` : ''}${x.disponible ? '' : ` — ${x.motivo}`}`])],
+    c.asignado_a ? String(c.asignado_a) : '');
+    for (const o of selQuien.options) {
+      const x = d.candidatos.find((k) => String(k.id) === o.value);
+      if (x && !x.disponible) o.disabled = true;
+    }
+    const pago = el('input', { name: 'pago_dev', inputmode: 'decimal', value: c.pago_dev === null ? '' : aTextoImporte(c.pago_dev, c.moneda), placeholder: 'Automático según su %' });
+    const form = el('form', { novalidate: true },
+      el('div', { class: 'form-grid' },
+        campo('asignar a', selQuien),
+        campo(`pago al dev (${c.moneda})`, pago, { ayuda: 'Vacío: precio × porcentaje del dev. No aplica si lo tomas tú.' }),
+        campo('instrucciones para el dev', el('textarea', { name: 'instrucciones_dev', rows: 4, maxlength: 5000 }, c.instrucciones_dev || ''), { full: true })),
+      msg, el('div', { class: 'acciones' }, boton(c.asignado_a ? 'Reasignar / guardar' : 'Asignar', 'primary', null, 'submit')));
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const datos = leerFormulario(form);
+      if (!datos.usuario_id) return mensaje(msg, 'Elige a quién asignarlo.');
+      accion(msg, () => api('POST', `/api/admin/casos/${c.id}/asignar`, { ...datos, usuario_id: Number(datos.usuario_id) }));
+    });
+    bloques.push(panel('Asignación', form));
+  }
+
+  // Entregas del dev (revisión)
+  if (d.entregas.length) {
+    bloques.push(panel('Entregas del dev', ...d.entregas.map((e) => {
+      const partes = [el('p', {}, etiqueta(e.estado), ` · ${e.dev_alias || '—'} · ${fechaHora(e.creado_en)}`),
+        el('p', { class: 'texto-largo' }, e.nota),
+        e.enlace ? el('p', {}, el('a', { href: e.enlace, target: '_blank', rel: 'noopener noreferrer' }, e.enlace)) : null,
+        e.comentario ? el('p', { class: 'hint' }, `Revisión: ${e.comentario}`) : null];
+      if (e.estado === 'pendiente') {
+        const msg = el('div', { class: 'msg izq' });
+        const coment = el('textarea', { rows: 3, maxlength: 3000, placeholder: 'Comentario (obligatorio si pides cambios)' });
+        partes.push(campo('comentario', coment, { full: true }), msg, el('div', { class: 'acciones' },
+          boton('Aprobar', 'primary sm', () => accion(msg, () => api('POST', `/api/admin/entregas/${e.id}/revisar`, { aprobar: true, comentario: coment.value }))),
+          boton('Pedir cambios', 'ghost sm', () => accion(msg, () => api('POST', `/api/admin/entregas/${e.id}/revisar`, { aprobar: false, comentario: coment.value })))));
+      }
+      return el('div', { class: 'bloque-entrega' }, ...partes);
+    })));
+  }
+
+  // Entregar al cliente
+  if (enMarcha) {
+    const msg = el('div', { class: 'msg izq' });
+    const conFactura = el('input', { type: 'checkbox', name: 'crear_factura', checked: c.precio !== null && !c.factura_id });
+    const form = el('form', { novalidate: true },
+      campo('mensaje de entrega para el cliente *', el('textarea', { name: 'mensaje', rows: 5, maxlength: 5000, placeholder: 'Qué se entrega, enlaces, cómo usarlo…' }), { full: true }),
+      el('label', { class: 'check' }, conFactura, ' Crear borrador de factura con el precio del caso'),
+      msg, el('div', { class: 'acciones' }, boton('Entregar al cliente', 'primary', null, 'submit')));
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const datos = leerFormulario(form);
+      accion(msg, async () => {
+        const r = await api('POST', `/api/admin/casos/${c.id}/entregar`, { mensaje: datos.mensaje, crear_factura: conFactura.checked });
+        if (r.factura_id) ir(`#factura/${r.factura_id}`);
+      });
+    });
+    bloques.push(panel('Entregar al cliente', c.asignado_rol === 'dev' ? el('p', { class: 'hint' }, 'Requiere una entrega del dev aprobada. Se genera el pago pendiente al dev.') : null, form));
+  } else if (c.estado === 'entregado') {
+    bloques.push(panel('Entregado', el('p', { class: 'texto-largo' }, c.mensaje_entrega || ''),
+      c.factura_id ? el('p', {}, enlace(`#factura/${c.factura_id}`, 'Ver factura')) : null,
+      ...d.pago_dev.map((p) => el('p', { class: 'hint' }, `Pago al dev: ${dinero(p.monto, p.moneda)} · `, etiqueta(p.estado)))));
+  }
+
+  // Mensajes
+  bloques.push(panel('Mensajes con el cliente', hiloMensajes(d.mensajes_cliente, {
+    esMio: (m) => m.autor_rol === 'admin',
+    enviar: async (texto) => (await api('POST', `/api/admin/casos/${c.id}/mensajes`, { canal: 'cliente', texto })).mensajes,
+  })));
+  if (c.asignado_rol === 'dev') {
+    bloques.push(panel(`Mensajes con el dev (${c.asignado_alias})`, el('p', { class: 'hint' }, 'El cliente no ve este canal.'), hiloMensajes(d.mensajes_dev, {
+      esMio: (m) => m.autor_rol === 'admin',
+      enviar: async (texto) => (await api('POST', `/api/admin/casos/${c.id}/mensajes`, { canal: 'dev', texto })).mensajes,
+    })));
+  }
+
+  // Edición / notas internas
+  const msgEd = el('div', { class: 'msg izq' });
+  const formEd = el('form', { novalidate: true },
+    el('div', { class: 'form-grid' },
+      campo('título', el('input', { name: 'titulo', value: c.titulo, maxlength: 150 }), { full: true }),
+      campo('tipo', el('input', { name: 'tipo', value: c.tipo, maxlength: 80 })),
+      campo('presupuesto', el('input', { name: 'presupuesto', value: c.presupuesto, maxlength: 80 })),
+      campo('fecha límite', el('input', { name: 'plazo', type: 'date', value: c.plazo || '' })),
+      campo('estado', selector('estado', ESTADOS_CASO_UI.map((e) => [e, ETIQ_CASO[e] || e]), c.estado), { ayuda: 'Cambio manual: úsalo solo para corregir.' }),
+      campo('descripción', el('textarea', { name: 'descripcion', rows: 4, maxlength: 5000 }, c.descripcion), { full: true }),
+      campo('enlaces', el('textarea', { name: 'enlaces', rows: 2 }, c.enlaces || ''), { full: true }),
+      campo('notas internas', el('textarea', { name: 'notas_admin', rows: 3, maxlength: 3000 }, c.notas_admin || ''), { full: true, ayuda: 'Solo las ven los admins.' })),
+    msgEd, el('div', { class: 'acciones' }, boton('Guardar', 'primary', null, 'submit')));
+  formEd.addEventListener('submit', (e) => {
+    e.preventDefault();
+    accion(msgEd, () => api('PUT', `/api/admin/casos/${c.id}`, leerFormulario(formEd)));
+  });
+  bloques.push(el('details', { class: 'panel-plegable' }, el('summary', {}, 'Editar caso y notas internas'), formEd));
+  vista.replaceChildren(...bloques);
+}
+
+// ===================================================================== devs
+async function vistaDevs() {
+  const { devs, menores_habilitados: menores } = await api('GET', '/api/admin/devs');
+  const n = (e) => devs.filter((x) => x.estado === e).length;
+  const correos = devs.filter((x) => x.correo_estado === 'solicitado').length;
+  vista.replaceChildren(...[
+    cabecera('Devs'),
+    menores ? null : el('div', { class: 'aviso' }, 'Las postulaciones de menores de edad están desactivadas (MENORES_HABILITADOS=0) hasta revisar los aspectos legales.'),
+    el('div', { class: 'stats' },
+      tarjeta('Postulaciones', String(n('postulando')), { tono: n('postulando') ? 'warn' : null }),
+      tarjeta('Aprobados', String(n('aprobado'))),
+      tarjeta('Correos por activar', String(correos), { tono: correos ? 'warn' : null })),
+    panel(null, tabla(
+      [{ titulo: 'Dev' }, { titulo: 'Estado' }, { titulo: 'Edad' }, { titulo: 'Casos' }, { titulo: 'Correo @furbytes' }, { titulo: 'Por pagar', clase: 'num' }],
+      devs.map((x) => [
+        [enlace(`#dev/${x.id}`, x.alias), el('span', { class: 'sub' }, x.nombre)], etiqueta(x.estado),
+        `${x.edad}${x.menor ? (x.consentimiento_en ? ' · tutor ✔' : ' · sin autorización') : ''}`,
+        `${x.casos_activos}/${x.max_casos}`,
+        [etiqueta(x.correo_estado), x.correo_furbytes ? el('span', { class: 'sub' }, x.correo_furbytes) : null],
+        x.pago_pendiente.length ? importes(x.pago_pendiente.map((p) => ({ moneda: p.moneda, importe: p.total }))) : '—']),
+      'Aún no hay devs. Pueden postular en /portal/postular.html')),
+  ].filter(Boolean));
+}
+
+async function vistaDev(id) {
+  const { dev: x, casos, pagos, dominio } = await api('GET', `/api/admin/devs/${encodeURIComponent(id)}`);
+  const msg = el('div', { class: 'msg izq' });
+  const form = el('form', { novalidate: true },
+    el('div', { class: 'form-grid' },
+      campo('alias', el('input', { name: 'alias', value: x.alias, maxlength: 32 })),
+      campo('estado', selector('estado', [['postulando', 'postulando'], ['aprobado', 'aprobado'], ['rechazado', 'rechazado'], ['suspendido', 'suspendido']], x.estado)),
+      campo('casos activos máximos', el('input', { name: 'max_casos', type: 'number', min: 0, max: 50, value: x.max_casos })),
+      campo('horas por semana', el('input', { name: 'horas_semana', type: 'number', min: 0, max: 80, value: x.horas_semana })),
+      campo('porcentaje para el dev', el('input', { name: 'porcentaje', type: 'number', min: 0, max: 100, value: x.porcentaje }), { ayuda: 'Del precio del caso; se usa para calcular su pago.' }),
+      campo('cuenta', selector('activo', [['true', 'activa'], ['false', 'desactivada']], String(x.activo))),
+      campo('notas internas', el('textarea', { name: 'notas_admin', rows: 3, maxlength: 3000 }, x.notas_admin || ''), { full: true })),
+    msg, el('div', { class: 'acciones' }, boton('Guardar', 'primary', null, 'submit')));
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const d = leerFormulario(form);
+    accion(msg, () => api('PUT', `/api/admin/devs/${x.id}`, { ...d, activo: d.activo === 'true', max_casos: Number(d.max_casos), horas_semana: Number(d.horas_semana), porcentaje: Number(d.porcentaje) }), { exito: 'Guardado.' });
+  });
+
+  // Correo @furbytes.xyz: activación manual
+  const msgC = el('div', { class: 'msg izq' });
+  const aliasC = el('input', { value: x.correo_alias || x.alias, maxlength: 32 });
+  const fijar = (estado) => accion(msgC, () => api('PUT', `/api/admin/devs/${x.id}/correo`, { alias: aliasC.value.trim().toLowerCase(), estado }));
+  const correo = panel(`Correo @${dominio}`,
+    el('p', {}, 'Estado: ', etiqueta(x.correo_estado), x.correo_furbytes ? ` · ${x.correo_furbytes}` : ''),
+    el('p', { class: 'hint' }, `Primero crea la dirección en tu proveedor de correo (p. ej. un reenvío a ${x.email}) y después actívala aquí.`),
+    campo('dirección', aliasC), msgC,
+    el('div', { class: 'acciones' },
+      x.correo_estado === 'activo' ? boton('Desactivar', 'ghost sm', () => fijar('desactivado')) : boton('Activar', 'primary sm', () => fijar('activo')),
+      x.correo_estado !== 'sin_solicitar' ? boton('Quitar', 'ghost sm', () => fijar('sin_solicitar')) : null));
+
+  vista.replaceChildren(...[
+    cabecera(x.alias, enlace('#devs', '← Devs')),
+    x.menor ? el('div', { class: 'aviso' }, `Menor de edad (${x.edad} años). Tutor: ${x.tutor_email || '—'}${x.tutor_con_cuenta ? '' : ' (aún no crea su cuenta)'} · autorización: ${x.consentimiento_en ? `dada ${diaLocal(x.consentimiento_en)}` : 'pendiente'}.`) : null,
+    panel('Postulación', el('dl', { class: 'dl' },
+      el('dt', {}, 'nombre'), el('dd', {}, x.nombre),
+      el('dt', {}, 'correo personal'), el('dd', {}, x.email, x.verificado ? '' : ' (sin confirmar)'),
+      el('dt', {}, 'edad'), el('dd', {}, `${x.edad} (${fecha(x.fecha_nacimiento)})`),
+      el('dt', {}, 'habilidades'), el('dd', { class: 'texto-largo' }, x.habilidades),
+      el('dt', {}, 'sobre sí'), el('dd', { class: 'texto-largo' }, x.bio || '—'),
+      el('dt', {}, 'portafolio'), el('dd', {}, x.portafolio ? el('a', { href: x.portafolio, target: '_blank', rel: 'noopener noreferrer' }, x.portafolio) : '—'),
+      el('dt', {}, 'GitHub'), el('dd', {}, x.github ? el('a', { href: x.github, target: '_blank', rel: 'noopener noreferrer' }, x.github) : '—'),
+      el('dt', {}, 'disponibilidad'), el('dd', {}, x.disponibilidad || '—'),
+      el('dt', {}, 'postuló'), el('dd', {}, fechaHora(x.creado_en)))),
+    panel('Ajustes', form),
+    correo,
+    panel('Casos', tabla([{ titulo: 'Caso' }, { titulo: 'Estado' }, { titulo: 'Pago', clase: 'num' }],
+      casos.map((c) => [enlace(`#caso/${c.id}`, `#${c.id} · ${c.titulo}`), etiqueta(c.estado), c.pago_dev === null ? '—' : dinero(c.pago_dev, c.moneda)]), 'Sin casos.')),
+    panel('Pagos', tablaPagosDev(pagos, false)),
+  ].filter(Boolean));
+}
+
+function tablaPagosDev(pagos, conDev = true) {
+  return tabla(
+    [...(conDev ? [{ titulo: 'Dev' }] : []), { titulo: 'Caso' }, { titulo: 'Estado' }, { titulo: 'Generado' }, { titulo: 'Monto', clase: 'num' }, { titulo: '' }],
+    pagos.map((p) => {
+      const msg = el('span', { class: 'hint' });
+      const acc = p.estado === 'pendiente'
+        ? el('div', { class: 'acciones' }, boton('Marcar pagado', 'primary sm', () => {
+          const referencia = prompt('Referencia del pago (opcional, p. ej. n.º de transferencia):', '');
+          if (referencia === null) return;
+          accion(null, () => api('POST', `/api/admin/pagos-dev/${p.id}/pagar`, { referencia }));
+        }), msg)
+        : `${p.pagado_en ? diaLocal(p.pagado_en) : ''}${p.referencia ? ` · ${p.referencia}` : ''}`;
+      return [...(conDev ? [[enlace(`#dev/${p.dev_id}`, p.dev_alias || p.dev_nombre), p.tutor_email ? el('span', { class: 'sub' }, `vía tutor: ${p.tutor_email}`) : null]] : []),
+        p.caso_id ? enlace(`#caso/${p.caso_id}`, `#${p.caso_id} · ${p.caso_titulo}`) : '—', etiqueta(p.estado), diaLocal(p.creado_en),
+        dinero(p.monto, p.moneda), acc];
+    }),
+    'No hay pagos a devs.');
+}
+
+async function vistaPagosDev() {
+  const { pagos } = await api('GET', '/api/admin/pagos-dev');
+  const pend = pagos.filter((p) => p.estado === 'pendiente');
+  const total = {};
+  for (const p of pend) total[p.moneda] = (total[p.moneda] || 0) + p.monto;
+  vista.replaceChildren(
+    cabecera('Pagos a devs'),
+    el('div', { class: 'stats' }, tarjeta('Por pagar', importes(Object.entries(total).map(([moneda, importe]) => ({ moneda, importe }))), { tono: pend.length ? 'warn' : 'ok' })),
+    el('p', { class: 'hint' }, 'Los pagos a menores de edad se hacen a su tutor.'),
+    panel(null, tablaPagosDev(pagos)));
+}
+
+async function vistaActividad() {
+  const { actividad } = await api('GET', '/api/admin/actividad');
+  const ref = (a) => {
+    if (a.entidad === 'caso') return enlace(`#caso/${a.entidad_id}`, `caso #${a.entidad_id}`);
+    if (a.entidad === 'dev') return enlace(`#dev/${a.entidad_id}`, `dev #${a.entidad_id}`);
+    return a.entidad ? `${a.entidad} #${a.entidad_id}` : '—';
+  };
+  vista.replaceChildren(cabecera('Actividad'), panel(null, tabla(
+    [{ titulo: 'Cuándo' }, { titulo: 'Quién' }, { titulo: 'Acción' }, { titulo: 'Sobre' }, { titulo: 'Detalle' }],
+    actividad.map((a) => [fechaHora(a.creado_en), a.usuario_nombre || a.usuario_email || '—', a.accion.replaceAll('_', ' '), ref(a), a.detalle || '']),
+    'Sin actividad todavía.')));
+}
+
 // ===================================================================== enrutado
 const vistas = {
   resumen: vistaResumen,
@@ -653,8 +939,14 @@ const vistas = {
   catalogo: vistaCatalogo,
   cuentas: vistaCuentas,
   cuenta: vistaCuenta,
+  casos: vistaCasos,
+  caso: vistaCaso,
+  devs: vistaDevs,
+  dev: vistaDev,
+  'pagos-dev': vistaPagosDev,
+  actividad: vistaActividad,
 };
-const NAV = { cliente: 'clientes', factura: 'facturas' };
+const NAV = { cliente: 'clientes', factura: 'facturas', caso: 'casos', dev: 'devs' };
 
 async function enrutar() {
   const [ruta] = location.hash.slice(1).split('?');

@@ -47,7 +47,7 @@ export async function exigirSesion(rol) {
     throw new ErrorApi(401, 'Sin sesión');
   }
   if (rol && usuario.rol !== rol) {
-    location.replace(usuario.rol === 'admin' ? '/portal/admin/' : '/portal/panel.html');
+    location.replace(inicioPorRol(usuario.rol));
     throw new ErrorApi(403, 'Rol distinto');
   }
   return usuario;
@@ -179,7 +179,18 @@ export function hoyLocal(diasMas = 0) {
 const ESTADOS = {
   activo: 'activo', pausado: 'pausado', cancelado: 'cancelado',
   borrador: 'borrador', pendiente: 'pendiente', pagada: 'pagada', vencida: 'vencida', anulada: 'anulada',
+  // casos
+  recibido: 'recibido', evaluacion: 'en evaluación', cotizado: 'cotizado', aceptado: 'aceptado', en_desarrollo: 'en desarrollo',
+  en_revision: 'en revisión', entregado: 'entregado', cerrado: 'cerrado', rechazado: 'rechazado',
+  // devs, entregas, pagos y correo
+  postulando: 'postulando', aprobado: 'aprobado', suspendido: 'suspendido', aprobada: 'aprobada', cambios: 'cambios pedidos',
+  pagado: 'pagado', sin_solicitar: 'sin solicitar', solicitado: 'solicitado', desactivado: 'desactivado',
 };
+
+// Página de inicio de cada rol.
+export function inicioPorRol(rol) {
+  return { admin: '/portal/admin/', dev: '/portal/dev/', tutor: '/portal/tutor/' }[rol] || '/portal/panel.html';
+}
 export function etiqueta(estado) {
   const conocido = Object.hasOwn(ESTADOS, estado);
   return el('span', { class: conocido ? `badge ${estado}` : 'badge' }, conocido ? ESTADOS[estado] : String(estado));
@@ -241,4 +252,64 @@ export function formularioClave() {
     }
   });
   return form;
+}
+
+// ---------------------------------------------------------------- portal de casos
+const PASOS_CASO = [['recibido', 'Recibido'], ['cotizado', 'Cotizado'], ['aceptado', 'Aceptado'], ['en_desarrollo', 'En desarrollo'],
+  ['en_revision', 'En revisión'], ['entregado', 'Entregado']];
+const ORDEN_CASO = { recibido: 0, evaluacion: 0, cotizado: 1, aceptado: 2, en_desarrollo: 3, en_revision: 4, entregado: 5, cerrado: 5 };
+
+// Línea de etapas de un caso (los estados finales sin entrega se muestran solo como etiqueta).
+export function pasosCaso(estado) {
+  if (!Object.hasOwn(ORDEN_CASO, estado)) return el('p', {}, etiqueta(estado));
+  const actual = ORDEN_CASO[estado];
+  return el('ol', { class: 'pasos' }, PASOS_CASO.map(([, texto], i) => el('li', { class: i < actual ? 'hecho' : i === actual ? 'actual' : null }, texto)));
+}
+
+export function fechaHora(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? String(iso) : d.toLocaleString('es-CL', { dateStyle: 'medium', timeStyle: 'short' });
+}
+
+// Hilo de mensajes con formulario para escribir. enviar(texto) devuelve la lista nueva de mensajes.
+export function hiloMensajes(mensajes, { esMio, enviar, vacio = 'Todavía no hay mensajes.', placeholder = 'Escribe un mensaje…' }) {
+  const lista = el('div', { class: 'hilo' });
+  const pintar = (ms) => {
+    lista.replaceChildren(...(ms.length ? ms.map((m) => el('div', { class: esMio(m) ? 'msj mio' : 'msj' },
+      el('div', { class: 'quien' }, `${m.autor || '—'} · ${fechaHora(m.creado_en)}`), el('p', {}, m.texto))) : [el('p', { class: 'vacio' }, vacio)]));
+    lista.scrollTop = lista.scrollHeight;
+  };
+  pintar(mensajes);
+  const msg = el('div', { class: 'msg izq' });
+  const area = el('textarea', { name: 'texto', maxlength: 3000, placeholder, rows: 3 });
+  const form = el('form', { novalidate: true }, campo('mensaje', area, { full: true }), msg,
+    el('div', { class: 'acciones' }, el('button', { class: 'btn primary sm', type: 'submit' }, 'Enviar')));
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!area.value.trim()) return mensaje(msg, 'Escribe un mensaje.');
+    try {
+      pintar(await enviar(area.value));
+      area.value = '';
+      mensaje(msg, '');
+    } catch (error) {
+      mensaje(msg, error.message);
+    }
+  });
+  return el('div', {}, lista, form);
+}
+
+// Lista de enlaces (uno por línea) como <a> seguros.
+export function listaEnlaces(texto) {
+  const lineas = String(texto || '').split('\n').filter(Boolean);
+  if (!lineas.length) return '—';
+  return el('div', {}, lineas.map((u) => el('div', {}, el('a', { href: u, target: '_blank', rel: 'noopener noreferrer' }, u))));
+}
+
+// Fecha local (dd-mm-aaaa) de una marca de tiempo guardada en UTC.
+export function diaLocal(iso) {
+  const d = new Date(iso);
+  if (!iso || Number.isNaN(d.getTime())) return fecha(iso);
+  const p = (n) => String(n).padStart(2, '0');
+  return `${p(d.getDate())}-${p(d.getMonth() + 1)}-${d.getFullYear()}`;
 }
