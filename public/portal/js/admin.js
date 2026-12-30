@@ -86,7 +86,10 @@ function tablaPagos(pagos, { conCliente = true, borrar = true } = {}) {
 }
 
 // ===================================================================== clientes
-function formCliente(c = {}, { alGuardar, textoBoton }) {
+function formCliente(c = {}, {
+  alGuardar, textoBoton, etiquetaNotas = 'notas internas (el cliente no las ve)',
+  textoActivo = 'Cuenta activa (si la desactivas se cierran sus sesiones y no podrá entrar)', conActivo = Boolean(c.id),
+}) {
   const msg = el('div', { class: 'msg izq' });
   const activo = el('input', { type: 'checkbox', name: 'activo', checked: c.activo !== false });
   const form = el('form', { novalidate: true },
@@ -97,8 +100,8 @@ function formCliente(c = {}, { alGuardar, textoBoton }) {
       campo('RUT', el('input', { name: 'rut', value: c.rut || '', maxlength: 20 })),
       campo('teléfono', el('input', { name: 'telefono', value: c.telefono || '', maxlength: 40 })),
       campo('dirección', el('input', { name: 'direccion', value: c.direccion || '', maxlength: 300 })),
-      campo('notas internas (el cliente no las ve)', el('textarea', { name: 'notas_admin', value: c.notas_admin || '', maxlength: 2000 }), { full: true })),
-    c.id ? el('label', { class: 'check' }, activo, 'Cuenta activa (si la desactivas se cierran sus sesiones y no podrá entrar)') : null,
+      campo(etiquetaNotas, el('textarea', { name: 'notas_admin', value: c.notas_admin || '', maxlength: 2000 }), { full: true })),
+    conActivo ? el('label', { class: 'check' }, activo, textoActivo) : null,
     msg,
     el('button', { class: 'btn primary', type: 'submit' }, textoBoton));
   form.addEventListener('submit', async (e) => {
@@ -584,6 +587,10 @@ async function vistaCuentas() {
     a.email,
     !a.activo ? etiqueta('cancelado') : a.tiene_clave ? etiqueta('activo') : el('span', { class: 'badge pendiente' }, 'invitado'),
     el('div', { class: 'acciones' },
+      boton('Editar', 'ghost sm', () => {
+        zona.replaceChildren(panelEditarAdmin(a));
+        zona.scrollIntoView({ behavior: 'smooth' });
+      }),
       a.activo ? boton(a.tiene_clave ? 'Enlace de restablecimiento' : 'Reenviar invitación', 'ghost sm', async () => {
         try {
           const r = await api('POST', `/api/admin/cuentas/${a.id}/enlace`);
@@ -593,7 +600,7 @@ async function vistaCuentas() {
       }) : null,
       a.soy_yo ? null : boton(a.activo ? 'Desactivar' : 'Reactivar', 'ghost sm', () => {
         if (a.activo && !confirm(`¿Desactivar a ${a.email}? Se cerrarán sus sesiones y no podrá entrar.`)) return;
-        accion(null, () => api('PUT', `/api/admin/cuentas/${a.id}`, { nombre: a.nombre || a.email, activo: !a.activo }));
+        accion(null, () => api('PUT', `/api/admin/cuentas/${a.id}`, { ...a, activo: !a.activo }));
       })),
   ]);
 
@@ -607,8 +614,32 @@ async function vistaCuentas() {
       formNuevo));
 }
 
+// Editor de todos los datos de una cuenta de administrador (también la propia).
+function panelEditarAdmin(a, { titulo = `Editar: ${a.nombre || a.email}`, conCancelar = true } = {}) {
+  const contenedor = panel(titulo,
+    a.soy_yo ? el('p', { class: 'hint' }, 'Si cambias tu correo, desde ahora inicias sesión con el nuevo.') : null,
+    formCliente(a, {
+      textoBoton: 'Guardar cambios',
+      etiquetaNotas: 'notas internas',
+      textoActivo: 'Cuenta activa (si la desactivas se cierran sus sesiones y no podrá entrar)',
+      conActivo: !a.soy_yo,
+      alGuardar: async (datos, msg) => {
+        if (a.soy_yo) datos.activo = true;
+        const r = await api('PUT', `/api/admin/cuentas/${a.id}`, datos);
+        mensaje(msg, r.correo_cambiado ? 'Guardado. Los enlaces pendientes enviados al correo anterior ya no sirven.' : 'Guardado.', 'ok');
+        if (!a.soy_yo) setTimeout(() => enrutar(), 900);
+      },
+    }),
+    conCancelar ? el('div', { class: 'acciones' }, boton('Cerrar', 'ghost sm', () => contenedor.remove())) : null);
+  return contenedor;
+}
+
 async function vistaCuenta() {
-  vista.replaceChildren(cabecera('Mi cuenta'), panel('Cambiar contraseña', formularioClave()));
+  const { cuentas } = await api('GET', '/api/admin/cuentas');
+  const yo = cuentas.find((c) => c.soy_yo);
+  vista.replaceChildren(cabecera('Mi cuenta'),
+    yo ? panelEditarAdmin(yo, { titulo: 'Mis datos', conCancelar: false }) : null,
+    panel('Cambiar contraseña', formularioClave()));
 }
 
 // ===================================================================== enrutado

@@ -161,7 +161,8 @@ export function rutasAdmin({ db, config, correo }) {
 
   // ------------------------------------------------------------------ cuentas de administrador
   // Los admins se crean sin contraseña y reciben un enlace de invitación para elegirla.
-  const CAMPOS_ADMIN = 'id, email, nombre, activo, creado_en, (clave_hash IS NOT NULL) AS tiene_clave';
+  const CAMPOS_ADMIN = `id, email, nombre, empresa, rut, telefono, direccion, notas_admin, activo, creado_en, actualizado_en,
+    (clave_hash IS NOT NULL) AS tiene_clave`;
   const presentarAdmin = (a, yoId) => ({ ...a, activo: a.activo === 1, tiene_clave: a.tiene_clave === 1, soy_yo: a.id === yoId });
 
   function obtenerAdmin(id) {
@@ -188,23 +189,30 @@ export function rutasAdmin({ db, config, correo }) {
     res.status(201).json({ cuenta: presentarAdmin(obtenerAdmin(resultado.id), req.usuario.id), enlace: resultado.enlace, correo_enviado: correoEnviado });
   });
 
-  // Cambiar nombre o activar/desactivar. Nadie puede desactivarse a sí mismo ni dejar el panel sin admins activos.
+  // Editar todos los datos de un admin (incluida la cuenta propia) y activarlo o desactivarlo.
+  // Nadie puede desactivarse a sí mismo ni dejar el panel sin admins activos.
   r.put('/cuentas/:id', (req, res) => {
     const id = validarId(req.params.id, 'Administrador');
-    obtenerAdmin(id);
+    const antes = obtenerAdmin(id);
     const b = req.body ?? {};
-    const nombre = texto(b.nombre, 'Nombre', { max: 120, requerido: true });
+    const d = validarCliente(b);
     const activo = booleano(b.activo ?? true, 'Activo');
+    correoLibre(d.email, id);
+    const cambiaCorreo = d.email.toLowerCase() !== antes.email.toLowerCase();
     transaccion(db, () => {
       if (!activo) {
         if (id === req.usuario.id) throw new ErrorHttp(409, 'No puedes desactivar tu propia cuenta.');
         const otros = db.prepare(`SELECT COUNT(*) AS n FROM usuarios WHERE rol = 'admin' AND activo = 1 AND id <> ?`).get(id).n;
         if (otros === 0) throw new ErrorHttp(409, 'Debe quedar al menos un administrador activo.');
       }
-      db.prepare(`UPDATE usuarios SET nombre = ?, activo = ?, actualizado_en = ${AHORA_SQL} WHERE id = ? AND rol = 'admin'`).run(nombre, activo ? 1 : 0, id);
+      db.prepare(`UPDATE usuarios SET email = ?, nombre = ?, empresa = ?, rut = ?, telefono = ?, direccion = ?, notas_admin = ?,
+        activo = ?, actualizado_en = ${AHORA_SQL} WHERE id = ? AND rol = 'admin'`)
+        .run(d.email, d.nombre, d.empresa, d.rut, d.telefono, d.direccion, d.notas_admin, activo ? 1 : 0, id);
+      // Los enlaces pendientes se mandaron al correo anterior: dejan de valer.
+      if (cambiaCorreo) db.prepare('DELETE FROM enlaces WHERE usuario_id = ? AND usado_en IS NULL').run(id);
       if (!activo) borrarSesionesDe(db, id);
     });
-    res.json({ cuenta: presentarAdmin(obtenerAdmin(id), req.usuario.id) });
+    res.json({ cuenta: presentarAdmin(obtenerAdmin(id), req.usuario.id), correo_cambiado: cambiaCorreo });
   });
 
   r.post('/cuentas/:id/enlace', (req, res) => {

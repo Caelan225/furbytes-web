@@ -58,7 +58,7 @@ describe('cuentas de administrador', () => {
   });
 
   test('nadie puede desactivarse a sí mismo', async () => {
-    const r = await admin.put(`/api/admin/cuentas/${adminId}`, { nombre: 'Dueño', activo: false });
+    const r = await admin.put(`/api/admin/cuentas/${adminId}`, { email: 'dueno@ejemplo.com', nombre: 'Dueño', activo: false });
     assert.equal(r.estado, 409);
   });
 
@@ -67,11 +67,11 @@ describe('cuentas de administrador', () => {
     const socio = cuentas.find((c) => c.email === 'socio@ejemplo.com');
     const sesion = t.nuevoCliente();
     await sesion.login('socio@ejemplo.com', 'clave-del-socio-larga');
-    assert.equal((await admin.put(`/api/admin/cuentas/${socio.id}`, { nombre: 'Socio', activo: false })).estado, 200);
+    assert.equal((await admin.put(`/api/admin/cuentas/${socio.id}`, { email: 'socio@ejemplo.com', nombre: 'Socio', activo: false })).estado, 200);
     assert.equal((await sesion.get('/api/admin/clientes')).estado, 401);
     assert.equal((await t.nuevoCliente().login('socio@ejemplo.com', 'clave-del-socio-larga')).estado, 401);
     assert.equal((await admin.post(`/api/admin/cuentas/${socio.id}/enlace`)).estado, 409);
-    assert.equal((await admin.put(`/api/admin/cuentas/${socio.id}`, { nombre: 'Socio', activo: true })).estado, 200);
+    assert.equal((await admin.put(`/api/admin/cuentas/${socio.id}`, { email: 'socio@ejemplo.com', nombre: 'Socio', activo: true })).estado, 200);
     assert.equal((await t.nuevoCliente().login('socio@ejemplo.com', 'clave-del-socio-larga')).estado, 200);
   });
 
@@ -85,6 +85,46 @@ describe('cuentas de administrador', () => {
 
   test('las cuentas de cliente no aparecen ni se pueden editar por aquí', async () => {
     const clienteId = t.db.prepare('SELECT id FROM usuarios WHERE email = ?').get('cliente@ejemplo.com').id;
-    assert.equal((await admin.put(`/api/admin/cuentas/${clienteId}`, { nombre: 'X', activo: false })).estado, 404);
+    assert.equal((await admin.put(`/api/admin/cuentas/${clienteId}`, { email: 'otro@ejemplo.com', nombre: 'X', activo: false })).estado, 404);
+  });
+
+  test('edita todos los datos de otro admin; el correo nuevo debe estar libre', async () => {
+    const { cuentas } = (await admin.get('/api/admin/cuentas')).datos;
+    const socio = cuentas.find((c) => c.email === 'socio@ejemplo.com');
+    const datos = {
+      email: 'socio@ejemplo.com', nombre: 'Socio Dos', empresa: 'furbytes', rut: '11.111.111-1',
+      telefono: '+56 9 1234 5678', direccion: 'Santiago', notas_admin: 'Cofundador', activo: true,
+    };
+    const r = await admin.put(`/api/admin/cuentas/${socio.id}`, datos);
+    assert.equal(r.estado, 200);
+    assert.equal(r.datos.cuenta.nombre, 'Socio Dos');
+    assert.equal(r.datos.cuenta.telefono, '+56 9 1234 5678');
+    assert.equal(r.datos.cuenta.notas_admin, 'Cofundador');
+    assert.equal(r.datos.correo_cambiado, false);
+    assert.equal((await admin.put(`/api/admin/cuentas/${socio.id}`, { ...datos, email: 'cliente@ejemplo.com' })).estado, 409);
+    assert.equal((await admin.put(`/api/admin/cuentas/${socio.id}`, { ...datos, email: 'no-es-correo' })).estado, 400);
+    assert.equal((await admin.put(`/api/admin/cuentas/${socio.id}`, { ...datos, nombre: '' })).estado, 400);
+  });
+
+  test('cambiar el correo invalida los enlaces pendientes y el login pasa al correo nuevo', async () => {
+    const { cuentas } = (await admin.get('/api/admin/cuentas')).datos;
+    const socio = cuentas.find((c) => c.email === 'socio@ejemplo.com');
+    const enlace = (await admin.post(`/api/admin/cuentas/${socio.id}/enlace`)).datos.enlace;
+    const r = await admin.put(`/api/admin/cuentas/${socio.id}`, { ...socio, email: 'socio.nuevo@ejemplo.com' });
+    assert.equal(r.estado, 200);
+    assert.equal(r.datos.correo_cambiado, true);
+    const anon = t.nuevoCliente();
+    assert.notEqual((await anon.post('/api/clave/establecer', { token: tokenDe(enlace.url), password: 'otra-clave-muy-larga' })).estado, 200);
+    assert.equal((await t.nuevoCliente().login('socio@ejemplo.com', 'clave-del-socio-larga')).estado, 401);
+    assert.equal((await t.nuevoCliente().login('socio.nuevo@ejemplo.com', 'clave-del-socio-larga')).estado, 200);
+  });
+
+  test('cada admin puede editar sus propios datos, pero no desactivarse', async () => {
+    const { cuentas } = (await admin.get('/api/admin/cuentas')).datos;
+    const yo = cuentas.find((c) => c.soy_yo);
+    const r = await admin.put(`/api/admin/cuentas/${yo.id}`, { ...yo, nombre: 'Nicolás', telefono: '+56 9 0000 0000' });
+    assert.equal(r.estado, 200);
+    assert.equal(r.datos.cuenta.nombre, 'Nicolás');
+    assert.equal((await admin.get('/api/admin/clientes')).estado, 200);
   });
 });
