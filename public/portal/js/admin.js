@@ -560,7 +560,197 @@ function formCatalogo(c, catalogo) {
   return el('div', { class: 'panel' }, form);
 }
 
+// ===================================================================== control total de cuentas (admin principal)
+const ROLES_UI = [['admin', 'Administrador'], ['cliente', 'Cliente'], ['dev', 'Dev'], ['tutor', 'Tutor']];
+const NOMBRE_ROL = Object.fromEntries(ROLES_UI);
+
+function estadoAcceso(u) {
+  if (!u.activo) return el('span', { class: 'badge cancelado' }, 'desactivada');
+  if (!u.tiene_clave) return el('span', { class: 'badge pendiente' }, 'invitada');
+  if (!u.verificado) return el('span', { class: 'badge pendiente' }, 'sin confirmar');
+  return el('span', { class: 'badge activo' }, 'activa');
+}
+
+// Campos extra para cuentas de dev (alias y nacimiento), visibles solo si el rol elegido es dev.
+function camposDev(selRol, { mostrar = true } = {}) {
+  const caja = el('div', { class: 'form-grid' },
+    campo('alias del dev *', el('input', { name: 'alias', maxlength: 30 })),
+    campo('fecha de nacimiento *', el('input', { name: 'fecha_nacimiento', type: 'date' })),
+    campo('estado del dev', selector('estado_dev', [['aprobado', 'aprobado'], ['postulando', 'postulando']], 'aprobado')));
+  const actualizar = () => caja.classList.toggle('oculto', !(mostrar && selRol.value === 'dev'));
+  selRol.addEventListener('change', actualizar);
+  actualizar();
+  return caja;
+}
+
 async function vistaCuentas() {
+  const { soy_principal: soyPrincipal, principal } = await api('GET', '/api/admin/principal');
+  if (!soyPrincipal) return vistaCuentasAdmins(principal);
+  const params = new URLSearchParams(location.hash.split('?')[1] || '');
+  const rol = params.get('rol') || '';
+  const q = params.get('q') || '';
+  const { usuarios, conteo } = await api('GET', `/api/admin/usuarios?${new URLSearchParams({ ...(rol ? { rol } : {}), ...(q ? { q } : {}) })}`);
+
+  const selFiltro = selector('rol', [['', `Todas (${Object.values(conteo).reduce((a, b) => a + b, 0)})`], ...ROLES_UI.map(([v, t]) => [v, `${t} (${conteo[v] || 0})`])], rol);
+  const buscar = el('input', { type: 'search', placeholder: 'Buscar nombre, correo, alias…', value: q });
+  const filtrar = () => {
+    const p = new URLSearchParams();
+    if (selFiltro.value) p.set('rol', selFiltro.value);
+    if (buscar.value.trim()) p.set('q', buscar.value.trim());
+    ir(`#cuentas${p.toString() ? `?${p}` : ''}`);
+  };
+  selFiltro.addEventListener('change', filtrar);
+  buscar.addEventListener('keydown', (e) => { if (e.key === 'Enter') filtrar(); });
+
+  // Alta completa
+  const zona = el('div');
+  const msg = el('div', { class: 'msg izq' });
+  const selRol = selector('rol', ROLES_UI, 'cliente');
+  const form = el('form', { novalidate: true, autocomplete: 'off' },
+    el('div', { class: 'form-grid' },
+      campo('rol *', selRol),
+      campo('nombre *', el('input', { name: 'nombre', maxlength: 120 })),
+      campo('correo *', el('input', { name: 'email', type: 'email', maxlength: 254 })),
+      campo('empresa', el('input', { name: 'empresa', maxlength: 120 })),
+      campo('teléfono', el('input', { name: 'telefono', maxlength: 40 })),
+      campo('contraseña', el('input', { name: 'password', type: 'password', autocomplete: 'new-password', minlength: 10 }),
+        { ayuda: 'Opcional. Si la pones, la cuenta queda lista y confirmada. Si la dejas vacía, se genera un enlace de invitación.' })),
+    camposDev(selRol),
+    el('label', { class: 'check' }, el('input', { type: 'checkbox', name: 'enviar_correo', checked: true }), ' Enviar la invitación por correo (si no pones contraseña)'),
+    msg,
+    el('div', { class: 'acciones' }, boton('Crear cuenta', 'primary', null, 'submit')));
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const d = leerFormulario(form);
+    d.enviar_correo = form.enviar_correo.checked;
+    if (!d.password) delete d.password;
+    try {
+      const r = await api('POST', '/api/admin/usuarios', d);
+      zona.replaceChildren(panel(`Cuenta creada: ${r.cuenta.email}`,
+        r.enlace ? cajaEnlace(r.enlace, r.correo_enviado) : el('p', {}, 'La cuenta ya puede iniciar sesión con la contraseña que pusiste.'),
+        el('div', { class: 'acciones' }, boton('Abrir la cuenta', 'primary sm', () => ir(`#usuario/${r.cuenta.id}`)), boton('Volver a la lista', 'ghost sm', () => enrutar()))));
+      zona.scrollIntoView({ behavior: 'smooth' });
+    } catch (error) { mensaje(msg, error.message); }
+  });
+  const plegable = el('details', { class: 'panel-plegable' }, el('summary', {}, 'Crear cuenta'), form);
+
+  vista.replaceChildren(
+    cabecera('Cuentas', selFiltro, buscar),
+    el('p', { class: 'hint' }, 'Eres el administrador principal: controlas todas las cuentas del sitio.'),
+    zona, plegable,
+    panel(null, tabla(
+      [{ titulo: 'Cuenta' }, { titulo: 'Rol' }, { titulo: 'Acceso' }, { titulo: 'Sesiones' }, { titulo: 'Creada' }],
+      usuarios.map((u) => [
+        [enlace(`#usuario/${u.id}`, u.nombre || u.email), el('span', { class: 'sub' }, u.email),
+          u.principal ? el('span', { class: 'sub' }, '★ principal') : null],
+        [NOMBRE_ROL[u.rol] || u.rol, u.dev_alias ? el('span', { class: 'sub' }, `${u.dev_alias} · ${u.dev_estado}`) : null],
+        estadoAcceso(u), String(u.sesiones_activas), diaLocal(u.creado_en)]),
+      'No hay cuentas con ese filtro.')));
+}
+
+async function vistaUsuario(id) {
+  const { cuenta: u } = await api('GET', `/api/admin/usuarios/${encodeURIComponent(id)}`);
+  const yo = u.id === usuario.id;
+  const ruta = `/api/admin/usuarios/${u.id}`;
+
+  // Datos y configuración
+  const msg = el('div', { class: 'msg izq' });
+  const selRol = selector('rol', ROLES_UI, u.rol);
+  if (yo) selRol.disabled = true;
+  const form = el('form', { novalidate: true },
+    el('div', { class: 'form-grid' },
+      campo('rol', selRol, { ayuda: yo ? 'No puedes cambiar tu propio rol.' : 'Cambiarlo cierra sus sesiones.' }),
+      campo('nombre *', el('input', { name: 'nombre', value: u.nombre, maxlength: 120 })),
+      campo('correo *', el('input', { name: 'email', type: 'email', value: u.email, maxlength: 254 })),
+      campo('empresa', el('input', { name: 'empresa', value: u.empresa, maxlength: 120 })),
+      campo('RUT', el('input', { name: 'rut', value: u.rut, maxlength: 20 })),
+      campo('teléfono', el('input', { name: 'telefono', value: u.telefono, maxlength: 40 })),
+      campo('dirección', el('input', { name: 'direccion', value: u.direccion, maxlength: 300 }), { full: true }),
+      campo('notas internas', el('textarea', { name: 'notas_admin', rows: 3, maxlength: 2000 }, u.notas_admin || ''), { full: true })),
+    camposDev(selRol, { mostrar: !u.dev }),
+    el('label', { class: 'check' }, el('input', { type: 'checkbox', name: 'activo', checked: u.activo, disabled: yo }), ' Cuenta activa (desactivarla cierra sus sesiones)'),
+    el('label', { class: 'check' }, el('input', { type: 'checkbox', name: 'verificado', checked: u.verificado }), ' Correo confirmado'),
+    msg, el('div', { class: 'acciones' }, boton('Guardar', 'primary', null, 'submit')));
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const d = leerFormulario(form);
+    d.rol = selRol.value;
+    d.activo = yo ? true : form.activo.checked;
+    d.verificado = form.verificado.checked;
+    if (d.rol !== u.rol && !confirm(`¿Cambiar el rol de ${u.email} de ${NOMBRE_ROL[u.rol]} a ${NOMBRE_ROL[d.rol]}? Se cerrarán sus sesiones.`)) return;
+    accion(msg, () => api('PUT', ruta, d), { exito: 'Guardado.' });
+  });
+
+  // Acceso
+  const msgAcceso = el('div', { class: 'msg izq' });
+  const zonaEnlace = el('div');
+  const clave = el('input', { type: 'password', autocomplete: 'new-password', minlength: 10, placeholder: 'mínimo 10 caracteres' });
+  const acceso = panel('Acceso',
+    el('dl', { class: 'dl' },
+      el('dt', {}, 'estado'), el('dd', {}, estadoAcceso(u)),
+      el('dt', {}, 'contraseña'), el('dd', {}, u.tiene_clave ? 'definida' : 'sin contraseña (invitación pendiente)'),
+      el('dt', {}, 'sesiones activas'), el('dd', {}, String(u.sesiones_activas)),
+      el('dt', {}, 'último inicio'), el('dd', {}, u.ultima_sesion ? fechaHora(u.ultima_sesion) : '—'),
+      el('dt', {}, 'creada'), el('dd', {}, fechaHora(u.creado_en))),
+    yo ? el('p', { class: 'hint' }, 'Tu propia contraseña se cambia en "Mi cuenta".') : el('div', {},
+      campo('fijar contraseña nueva', clave, { ayuda: 'Se aplica al instante, confirma el correo y cierra todas sus sesiones. Comunícasela por un canal seguro.' }),
+      el('div', { class: 'acciones' },
+        boton('Fijar contraseña', 'primary sm', () => {
+          if (clave.value.length < 10) return mensaje(msgAcceso, 'La contraseña debe tener al menos 10 caracteres.');
+          accion(msgAcceso, () => api('POST', `${ruta}/clave`, { password: clave.value }), { exito: 'Contraseña fijada.' });
+        }),
+        u.activo ? boton(u.tiene_clave ? 'Enlace de restablecimiento' : 'Reenviar invitación', 'ghost sm', async () => {
+          try {
+            const r = await api('POST', `${ruta}/enlace`, {});
+            zonaEnlace.replaceChildren(cajaEnlace(r.enlace, r.correo_enviado));
+          } catch (error) { mensaje(msgAcceso, error.message); }
+        }) : null,
+        u.sesiones_activas ? boton('Cerrar sus sesiones', 'ghost sm', () => accion(msgAcceso, () => api('POST', `${ruta}/cerrar-sesiones`, {}), { exito: 'Sesiones cerradas.' })) : null)),
+    msgAcceso, zonaEnlace);
+
+  // Configuración propia del rol
+  const relacionado = [];
+  if (u.rol === 'cliente') {
+    relacionado.push(panel('Como cliente',
+      el('p', {}, `${u.resumen.servicios} servicio(s) · ${u.resumen.facturas} factura(s) · ${u.resumen.casos} caso(s)`),
+      el('div', { class: 'acciones' }, boton('Abrir ficha de cliente', 'ghost sm', () => ir(`#cliente/${u.id}`)))));
+  }
+  if (u.dev) {
+    relacionado.push(panel('Como dev',
+      el('p', {}, `Alias ${u.dev.alias} · `, etiqueta(u.dev.estado), u.dev.correo_alias ? ` · correo ${u.dev.correo_alias}@furbytes.xyz (${u.dev.correo_estado})` : ''),
+      el('div', { class: 'acciones' }, boton('Abrir ficha de dev (límites, %, correo)', 'ghost sm', () => ir(`#dev/${u.id}`)))));
+  }
+  if (u.rol === 'tutor') {
+    relacionado.push(panel('Como tutor', u.supervisados.length
+      ? el('div', {}, u.supervisados.map((s) => el('div', {}, enlace(`#dev/${s.id}`, s.alias))))
+      : el('p', { class: 'vacio' }, 'No supervisa a nadie.')));
+  }
+
+  // Zona delicada
+  const msgPeligro = el('div', { class: 'msg izq' });
+  const peligro = yo ? null : panel('Zona delicada',
+    u.rol === 'admin' && u.activo && !u.principal ? el('div', { class: 'acciones' },
+      boton('Hacerlo administrador principal', 'ghost sm', () => {
+        if (!confirm(`¿Traspasar el rol de administrador principal a ${u.email}? Dejarás de poder controlar las cuentas.`)) return;
+        accion(msgPeligro, async () => { await api('PUT', `${ruta}/principal`, {}); ir('#cuentas'); });
+      })) : null,
+    el('p', { class: 'hint' }, 'Borrar elimina la cuenta y sus datos asociados (servicios, casos, sesiones). Si tiene facturas no se puede: desactívala.'),
+    el('div', { class: 'acciones' }, boton('Borrar cuenta', 'danger sm', async () => {
+      if (!confirm(`¿Borrar definitivamente la cuenta ${u.email}? No se puede deshacer.`)) return;
+      try {
+        await api('DELETE', ruta);
+        ir('#cuentas');
+      } catch (error) { mensaje(msgPeligro, error.message); }
+    })), msgPeligro);
+
+  vista.replaceChildren(...[
+    cabecera(u.nombre || u.email, enlace('#cuentas', '← Cuentas')),
+    u.principal ? el('p', { class: 'hint' }, '★ Administrador principal') : null,
+    panel('Datos y configuración', form), acceso, ...relacionado, peligro,
+  ].filter(Boolean));
+}
+
+async function vistaCuentasAdmins(principal) {
   const { cuentas } = await api('GET', '/api/admin/cuentas');
   const zona = el('div');
   const msgNuevo = el('div', { class: 'msg izq' });
@@ -986,8 +1176,9 @@ const vistas = {
   'pagos-dev': vistaPagosDev,
   actividad: vistaActividad,
   modulos: vistaModulos,
+  usuario: vistaUsuario,
 };
-const NAV = { cliente: 'clientes', factura: 'facturas', caso: 'casos', dev: 'devs' };
+const NAV = { cliente: 'clientes', factura: 'facturas', caso: 'casos', dev: 'devs', usuario: 'cuentas' };
 
 async function enrutar() {
   const [ruta] = location.hash.slice(1).split('?');

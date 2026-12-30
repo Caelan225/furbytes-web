@@ -12,6 +12,7 @@ import { rutasAdmin } from './rutas/admin.js';
 import { rutasClienteCasos } from './rutas/cliente-casos.js';
 import { rutasDev, rutasTutor } from './rutas/dev.js';
 import { rutasAdminCasos } from './rutas/admin-casos.js';
+import { rutasAdminUsuarios } from './rutas/admin-usuarios.js';
 import { crearCorreo } from './correo.js';
 import { revisarVencimientos } from './avisos.js';
 
@@ -90,7 +91,7 @@ export function crearApp({ db, config, correo = crearCorreo(config) }) {
   api.use('/cliente', requiereRol('cliente'), rutasCliente({ db, config }), rutasClienteCasos({ db, config, correo }));
   api.use('/dev', requiereRol('dev'), rutasDev({ db, config, correo }));
   api.use('/tutor', requiereRol('tutor'), rutasTutor({ db, config, correo }));
-  api.use('/admin', requiereRol('admin'), rutasAdmin({ db, config, correo }), rutasAdminCasos({ db, config, correo }));
+  api.use('/admin', requiereRol('admin'), rutasAdmin({ db, config, correo }), rutasAdminCasos({ db, config, correo }), rutasAdminUsuarios({ db, config, correo }));
   api.use((req, res) => res.status(404).json({ error: 'No encontrado.' }));
   app.use('/api', api);
 

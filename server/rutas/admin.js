@@ -13,6 +13,7 @@ import { transaccion, AHORA_SQL } from '../db.js';
 import { borrarSesionesDe } from '../sesiones.js';
 import { avisarFacturaEmitida, avisarPago } from '../avisos.js';
 import { correoInvitacion, correoRestablecer } from '../plantillas-correo.js';
+import { exigirPrincipal, esPrincipal } from '../principal.js';
 
 const IMPORTE_MAXIMO = 1e15; // centésimas; muy por debajo de Number.MAX_SAFE_INTEGER
 
@@ -163,7 +164,9 @@ export function rutasAdmin({ db, config, correo }) {
   // Los admins se crean sin contraseña y reciben un enlace de invitación para elegirla.
   const CAMPOS_ADMIN = `id, email, nombre, empresa, rut, telefono, direccion, notas_admin, activo, creado_en, actualizado_en,
     (clave_hash IS NOT NULL) AS tiene_clave`;
-  const presentarAdmin = (a, yoId) => ({ ...a, activo: a.activo === 1, tiene_clave: a.tiene_clave === 1, soy_yo: a.id === yoId });
+  const presentarAdmin = (a, yoId) => ({
+    ...a, activo: a.activo === 1, tiene_clave: a.tiene_clave === 1, soy_yo: a.id === yoId, principal: esPrincipal(db, config, a.id),
+  });
 
   function obtenerAdmin(id) {
     const a = db.prepare(`SELECT ${CAMPOS_ADMIN} FROM usuarios WHERE id = ? AND rol = 'admin'`).get(id);
@@ -177,6 +180,7 @@ export function rutasAdmin({ db, config, correo }) {
   });
 
   r.post('/cuentas', (req, res) => {
+    exigirPrincipal(db, config, req);
     const b = req.body ?? {};
     const email = validarEmail(b.email);
     const nombre = texto(b.nombre, 'Nombre', { max: 120, requerido: true });
@@ -193,6 +197,7 @@ export function rutasAdmin({ db, config, correo }) {
   // Nadie puede desactivarse a sí mismo ni dejar el panel sin admins activos.
   r.put('/cuentas/:id', (req, res) => {
     const id = validarId(req.params.id, 'Administrador');
+    if (id !== req.usuario.id) exigirPrincipal(db, config, req);
     const antes = obtenerAdmin(id);
     const b = req.body ?? {};
     const d = validarCliente(b);
@@ -217,6 +222,7 @@ export function rutasAdmin({ db, config, correo }) {
 
   r.post('/cuentas/:id/enlace', (req, res) => {
     const id = validarId(req.params.id, 'Administrador');
+    if (id !== req.usuario.id) exigirPrincipal(db, config, req);
     const a = obtenerAdmin(id);
     if (a.activo !== 1) throw new ErrorHttp(409, 'La cuenta está desactivada.');
     const tipo = a.tiene_clave === 1 ? 'restablecer' : 'invitacion';
