@@ -14,13 +14,15 @@ COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 WORKDIR /app
 
 # Etapa de pruebas: si los tests de Pest fallan, la imagen no se construye y Coolify no despliega.
+# Pest corre con el entorno vacío: Coolify pasa al build sus variables de producción (tokens, SMTP) y los tests
+# no deben verlas ni llamar a servicios reales.
 FROM base AS prueba
 COPY laravel/composer.json laravel/composer.lock ./
 RUN composer install --no-interaction --no-progress --no-scripts --prefer-dist
 COPY laravel/ ./
 RUN composer dump-autoload \
  && cp .env.example .env && php artisan key:generate --force \
- && php vendor/bin/pest \
+ && env -i PATH="$PATH" HOME=/tmp LIBSODIUM_PATH="$LIBSODIUM_PATH" php vendor/bin/pest \
  && touch /tmp/pruebas-ok
 
 FROM base
