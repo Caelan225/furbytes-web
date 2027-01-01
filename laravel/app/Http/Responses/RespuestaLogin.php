@@ -16,7 +16,11 @@ class RespuestaLogin implements LoginResponse
         $u = Filament::auth()->user();
         $actual = Filament::getCurrentPanel();
         // Un admin tiene todos los roles: por defecto va a su panel (salvo que viniera de otra página).
+        $next = session()->pull(\App\Support\Siguiente::CLAVE);
         if ($u->esAdmin()) {
+            if ($next) {
+                return redirect()->away($next);
+            }
             return redirect()->intended(url('/portal/admin'));
         }
         if ($actual && $u->canAccessPanel($actual)) {

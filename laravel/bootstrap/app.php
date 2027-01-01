@@ -14,6 +14,9 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->redirectGuestsTo('/portal/cliente/login');
+        // Coolify (Traefik) termina el HTTPS: se confía en sus cabeceras X-Forwarded-*.
+        $middleware->trustProxies(at: '*');
+        $middleware->append(\App\Http\Middleware\Cabeceras::class);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

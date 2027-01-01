@@ -10,7 +10,6 @@
         "filament/filament": "^5.12",
         "laravel/framework": "^13.17",
         "laravel/tinker": "^3.0",
-        "spatie/laravel-csp": "^3.33",
         "stechstudio/filament-impersonate": "^5.9",
         "zbateson/mail-mime-parser": "^4.0"
     },

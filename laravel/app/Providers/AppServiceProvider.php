@@ -15,6 +15,11 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // Detrás de Cloudflare Tunnel X-Forwarded-Proto puede llegar como "http": los enlaces salen con el protocolo
+        // de APP_URL/PUBLIC_URL (https en producción), como en la app Node.
+        if (str_starts_with((string) config('app.url'), 'https://')) {
+            \Illuminate\Support\Facades\URL::forceScheme('https');
+        }
         // bcrypt + verificación de las contraseñas scrypt heredadas de la app Node.
         $this->app->bind(\Filament\Auth\Http\Responses\Contracts\LoginResponse::class, \App\Http\Responses\RespuestaLogin::class);
         Hash::extend('furbytes', fn () => new HasherFurbytes(config('hashing.bcrypt', [])));

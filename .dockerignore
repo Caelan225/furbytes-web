@@ -5,3 +5,15 @@ datos
 *.db
 *.db-*
 README.md
+laravel/vendor
+laravel/.env
+laravel/database/*.sqlite
+laravel/storage/logs/*
+laravel/storage/framework/cache/*
+laravel/storage/framework/sessions/*
+laravel/storage/framework/views/*
+laravel/bootstrap/cache/*.php
+laravel/public/css/filament
+laravel/public/js/filament
+laravel/public/fonts/filament
+laravel/.phpunit.cache

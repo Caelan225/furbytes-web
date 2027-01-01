@@ -26,6 +26,10 @@ return [
         'zona_id' => env('CLOUDFLARE_ZONE_ID', ''),
         'dominio' => 'furbytes.xyz',
     ],
+    // Ruta de libsodium para verificar las contraseñas scrypt heredadas por FFI (se autodetecta si está vacía).
+    'libsodium' => env('LIBSODIUM_PATH'),
+    // Dominio al que un admin puede volver tras el login (?next=), p. ej. un panel protegido con forward-auth.
+    'dominio_next' => ltrim(strtolower(trim((string) env('NEXT_DOMAIN', 'furbytes.xyz'))), '.'),
     'admin_email' => env('ADMIN_EMAIL', ''),
     'admin_password' => env('ADMIN_PASSWORD', ''),
     // Base de datos de la app Node a importar la primera vez (F5).

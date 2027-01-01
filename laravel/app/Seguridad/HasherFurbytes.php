@@ -72,7 +72,7 @@ class HasherFurbytes extends BcryptHasher
             return self::$sodium;
         }
         $cdef = 'int crypto_pwhash_scryptsalsa208sha256_ll(const char *passwd, size_t passwdlen, const char *salt, size_t saltlen, uint64_t N, uint32_t r, uint32_t p, uint8_t *buf, size_t buflen);';
-        $candidatas = array_filter([env('LIBSODIUM_PATH'), PHP_OS_FAMILY === 'Windows' ? dirname(PHP_BINARY).'/libsodium.dll' : null,
+        $candidatas = array_filter([config('furbytes.libsodium'), PHP_OS_FAMILY === 'Windows' ? dirname(PHP_BINARY).'/libsodium.dll' : null,
             'libsodium.so.26', 'libsodium.so.23', 'libsodium.so']);
         $error = null;
         foreach ($candidatas as $lib) {

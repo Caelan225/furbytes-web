@@ -32,3 +32,13 @@ Route::middleware('auth')->controller(\App\Http\Controllers\CorreoController::cl
     Route::get('/portal/correo/{correo}/html', 'html')->whereNumber('correo')->name('correo.html');
     Route::get('/portal/correo/{correo}/adjuntos/{adjunto}', 'adjunto')->whereNumber(['correo', 'adjunto'])->name('correo.adjunto');
 });
+
+// Healthcheck (como /healthz de la app Node): responde si la app y la base de datos funcionan.
+Route::get('/healthz', function () {
+    \Illuminate\Support\Facades\DB::select('SELECT 1');
+
+    return response()->json(['ok' => true]);
+});
+
+// Forward-auth de Traefik (como en la app Node): sin límite de intentos ni CSRF, solo lee la sesión.
+Route::get('/portal/api/forward-auth', \App\Http\Controllers\ForwardAuthController::class);
