@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class PagoDev extends ModeloPortal
 {
+    protected $attributes = ['moneda' => 'CLP'];
     protected $table = 'pagos_dev';
 
     const UPDATED_AT = null;

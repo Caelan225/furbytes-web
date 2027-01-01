@@ -46,7 +46,7 @@ abstract class PanelBase extends PanelProvider
             ->defaultThemeMode(ThemeMode::Dark)
             ->login(\App\Filament\Auth\Entrar::class)
             ->passwordReset()
-            ->profile(isSimple: false)
+            ->profile(\App\Filament\Auth\Perfil::class, isSimple: false)
             ->spa()
             ->databaseNotifications(false)
             ->discoverResources(in: app_path("Filament/$ns/Resources"), for: "App\\Filament\\$ns\\Resources")

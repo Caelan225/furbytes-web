@@ -13,6 +13,6 @@ class AdminPanelProvider extends PanelBase
 
     protected function configurar(Panel $panel): Panel
     {
-        return $panel->default()->plugins([]);
+        return $panel->default()->navigationGroups(['Portal', 'Casos', 'Facturación', 'Sitio web', 'Configuración']);
     }
 }

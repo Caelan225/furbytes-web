@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Factura extends ModeloPortal
 {
+    protected $attributes = ['moneda' => 'CLP'];
     protected $table = 'facturas';
 
     public function cliente(): BelongsTo { return $this->belongsTo(Usuario::class, "cliente_id"); }

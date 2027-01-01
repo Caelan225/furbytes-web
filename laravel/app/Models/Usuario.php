@@ -81,6 +81,17 @@ class Usuario extends Authenticatable implements FilamentUser, HasName, MustVeri
         return $this->activo && $this->tieneRol($panel->getId());
     }
 
+    // "Ver como" (filament-impersonate): solo los admins activos, y nunca a otro admin ni a una cuenta inactiva.
+    public function canImpersonate(): bool
+    {
+        return $this->esAdmin() && $this->activo;
+    }
+
+    public function canBeImpersonated(): bool
+    {
+        return ! $this->esAdmin() && $this->activo;
+    }
+
     public function getFilamentName(): string
     {
         return $this->nombre !== '' ? $this->nombre : $this->email;

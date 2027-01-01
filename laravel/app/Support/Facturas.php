@@ -149,4 +149,113 @@ class Facturas
     {
         return $f->estado === 'pendiente' ? max(0, $f->total - $f->pagado()) : 0;
     }
+
+    public static function anular(Factura $f): void
+    {
+        DB::transaction(function () use ($f) {
+            $f->refresh();
+            if ($f->estado !== 'pendiente') {
+                throw ValidationException::withMessages(['estado' => 'Solo se pueden anular facturas pendientes o vencidas (los borradores se borran).']);
+            }
+            if ($f->pagado() > 0) {
+                throw ValidationException::withMessages(['estado' => 'La factura tiene pagos registrados. Bórralos antes de anularla.']);
+            }
+            $f->update(['estado' => 'anulada']);
+        });
+    }
+
+    // Marca como pagada registrando un pago por el saldo pendiente (así el historial cuadra).
+    public static function marcarPagada(Factura $f, string $fecha, string $metodo, string $referencia = '', string $nota = ''): int
+    {
+        $f->refresh();
+        if ($f->estado !== 'pendiente') {
+            throw ValidationException::withMessages(['estado' => 'La factura no está pendiente.']);
+        }
+        $saldo = $f->total - $f->pagado();
+        if ($saldo > 0) {
+            self::registrarPago($f, $saldo, $fecha, $metodo, $referencia, $nota);
+        } else {
+            $f->update(['estado' => 'pagada', 'pagada_en' => $fecha]);
+        }
+
+        return max(0, $saldo);
+    }
+
+    // Borrador: se cambia todo. Pendiente: solo vencimiento y notas (y se rearman los recordatorios).
+    public static function actualizarPendiente(Factura $f, string $vencimiento, string $notas): void
+    {
+        if ($vencimiento < $f->fecha_emision) {
+            throw ValidationException::withMessages(['fecha_vencimiento' => 'El vencimiento no puede ser anterior a la emisión.']);
+        }
+        $cambia = $vencimiento !== $f->fecha_vencimiento;
+        $f->update(['fecha_vencimiento' => $vencimiento, 'notas' => $notas]
+            + ($cambia ? ['aviso_previo_en' => null, 'aviso_vencida_en' => null] : []));
+    }
+
+    public static function fechaLarga(string $fecha): string
+    {
+        return \Carbon\CarbonImmutable::parse($fecha)->locale('es')->translatedFormat('j \d\e F \d\e Y');
+    }
+
+    private static function urlFactura(Factura $f): string
+    {
+        return "/portal/cliente/facturas/{$f->id}";
+    }
+
+    public static function avisarEmitida(Factura $f): void
+    {
+        $f->refresh();
+        if ($f->estado === 'borrador' || ! $f->cliente?->activo) {
+            return;
+        }
+        $n = self::numeroTexto($f->numero);
+        Avisos::enviar($f->cliente->email, "Nueva factura $n · furbytes",
+            ["Se ha emitido la factura $n por ".self::formatear($f->total, $f->moneda).'.', 'Vence el '.self::fechaLarga($f->fecha_vencimiento).'.'],
+            $f->cliente->nombre, self::urlFactura($f), 'Ver la factura');
+    }
+
+    public static function avisarPago(Factura $f, int $importe): void
+    {
+        $f->refresh();
+        if ($importe <= 0 || ! $f->cliente?->activo) {
+            return;
+        }
+        $n = self::numeroTexto($f->numero);
+        $saldo = max(0, $f->total - $f->pagado());
+        Avisos::enviar($f->cliente->email, "Pago recibido · $n · furbytes",
+            ['Registramos un pago de '.self::formatear($importe, $f->moneda)." en la factura $n. ¡Gracias!",
+                $saldo > 0 ? 'Saldo pendiente: '.self::formatear($saldo, $f->moneda).'.' : 'La factura queda pagada por completo.'],
+            $f->cliente->nombre, self::urlFactura($f), 'Ver la factura');
+    }
+
+    // Recordatorios: uno antes del vencimiento y otro al vencer. Se marca aunque no se envíe para no reintentar.
+    public static function revisarVencimientos(?string $hoy = null): int
+    {
+        $hoy ??= self::hoy();
+        $dias = (int) config('furbytes.recordatorio_dias');
+        $limite = \Carbon\CarbonImmutable::parse($hoy)->addDays($dias)->format('Y-m-d');
+        $enviados = 0;
+        foreach (Factura::with('cliente')->where('estado', 'pendiente')->get() as $f) {
+            $vencida = $f->fecha_vencimiento < $hoy;
+            $previo = ! $vencida && $dias > 0 && ! $f->aviso_previo_en && $f->fecha_vencimiento <= $limite;
+            if (! ($vencida && ! $f->aviso_vencida_en) && ! $previo) {
+                continue;
+            }
+            $f->update([$vencida ? 'aviso_vencida_en' : 'aviso_previo_en' => $hoy]);
+            $saldo = max(0, $f->total - $f->pagado());
+            if (! $f->cliente?->activo || $saldo <= 0) {
+                continue;
+            }
+            $n = self::numeroTexto($f->numero);
+            $venc = self::fechaLarga($f->fecha_vencimiento);
+            $s = self::formatear($saldo, $f->moneda);
+            Avisos::enviar($f->cliente->email, $vencida ? "Factura vencida $n · furbytes" : "Recordatorio: $n vence pronto · furbytes",
+                [$vencida ? "La factura $n venció el $venc y tiene un saldo pendiente de $s." : "La factura $n vence el $venc. Saldo pendiente: $s.",
+                    'Si ya la pagaste, ignora este mensaje: el pago puede tardar en registrarse.'],
+                $f->cliente->nombre, self::urlFactura($f), 'Ver la factura');
+            $enviados++;
+        }
+
+        return $enviados;
+    }
 }

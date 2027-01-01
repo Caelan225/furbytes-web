@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Caso extends ModeloPortal
 {
+    protected $attributes = ['moneda' => 'CLP'];
     protected $table = 'casos';
 
     const ESTADOS = ["recibido","evaluacion","cotizado","aceptado","en_desarrollo","en_revision","entregado","cerrado","rechazado","cancelado"];

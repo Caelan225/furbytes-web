@@ -18,5 +18,12 @@ class AppServiceProvider extends ServiceProvider
         // bcrypt + verificación de las contraseñas scrypt heredadas de la app Node.
         $this->app->bind(\Filament\Auth\Http\Responses\Contracts\LoginResponse::class, \App\Http\Responses\RespuestaLogin::class);
         Hash::extend('furbytes', fn () => new HasherFurbytes(config('hashing.bcrypt', [])));
+        \App\Support\VerComo::registrarEscuchas();
+        // Elegir la contraseña desde un enlace del correo confirma ese correo (invitaciones y restablecimiento).
+        \Illuminate\Support\Facades\Event::listen(\Illuminate\Auth\Events\PasswordReset::class, function ($e) {
+            $e->user->hasVerifiedEmail() || $e->user->markEmailAsVerified();
+            \App\Support\Cuentas::borrarSesiones($e->user, session()->getId());
+        });
+        \Illuminate\Support\Facades\Event::listen(\STS\FilamentImpersonate\Events\LeaveImpersonation::class, fn () => session()->forget(\App\Support\VerComo::CLAVE));
     }
 }

@@ -18,7 +18,11 @@ Route::permanentRedirect('/index.html', '/');
 Route::permanentRedirect('/contacto.html', '/contacto');
 Route::permanentRedirect('/portal/registro.html', '/portal/cliente/register');
 Route::permanentRedirect('/portal/postular.html', '/postular');
+Route::redirect('/postular', '/portal/dev/register');
 Route::permanentRedirect('/portal/olvido.html', '/portal/cliente/password-reset/request');
 Route::redirect('/portal', '/portal/cliente/login');
 Route::redirect('/portal/index.html', '/portal/cliente/login');
 Route::redirect('/portal/panel.html', '/portal/cliente');
+
+// Factura imprimible (admins y el cliente dueño).
+Route::get('/portal/factura/{factura}', [\App\Http\Controllers\FacturaController::class, 'ver'])->middleware('auth')->name('factura.ver');

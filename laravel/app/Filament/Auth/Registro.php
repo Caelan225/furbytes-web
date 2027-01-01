@@ -11,6 +11,12 @@ use SensitiveParameter;
 // abrir el enlace del correo.
 class Registro extends Register
 {
+    public function mount(): void
+    {
+        abort_unless(\App\Support\Modulos::activo('registro'), 404);
+        parent::mount();
+    }
+
     public function form(Schema $schema): Schema
     {
         return $schema->components([

@@ -11,4 +11,9 @@ class DevPanelProvider extends PanelBase
         return 'dev';
     }
 
+    protected function configurar(Panel $panel): Panel
+    {
+        return $panel->registration(\App\Filament\Auth\Postular::class)->emailVerification();
+    }
+
 }
