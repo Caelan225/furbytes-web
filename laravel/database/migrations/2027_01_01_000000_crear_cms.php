@@ -16,7 +16,8 @@ return new class extends Migration
         Schema::create('ofertas', function (Blueprint $t) {
             $t->id();
             $t->string('titulo');
-            $t->text('descripcion')->default('');
+            $t->string('icono')->default('web');
+            $t->text('descripcion')->nullable();
             $t->unsignedInteger('orden')->default(0);
             $t->boolean('visible')->default(true);
             $t->timestamps();
@@ -26,7 +27,7 @@ return new class extends Migration
         Schema::create('habilidades', function (Blueprint $t) {
             $t->id();
             $t->string('area');
-            $t->string('detalle')->default('');
+            $t->string('detalle')->nullable();
             $t->unsignedTinyInteger('nivel')->default(50);
             $t->unsignedInteger('orden')->default(0);
             $t->boolean('visible')->default(true);
@@ -37,12 +38,12 @@ return new class extends Migration
             $t->id();
             $t->string('titulo');
             $t->string('slug')->unique();
-            $t->text('resumen')->default('');
+            $t->text('resumen')->nullable();
             $t->longText('cuerpo')->nullable();
             $t->json('etiquetas')->nullable();
             $t->string('imagen')->nullable();
             $t->json('galeria')->nullable();
-            $t->string('enlace')->default('');
+            $t->string('enlace')->nullable();
             $t->unsignedInteger('orden')->default(0);
             $t->boolean('destacado')->default(true);
             $t->boolean('publicado')->default(true);
@@ -52,9 +53,9 @@ return new class extends Migration
         // "Cómo trabajo".
         Schema::create('pasos', function (Blueprint $t) {
             $t->id();
-            $t->string('etiqueta')->default('');
+            $t->string('etiqueta')->nullable();
             $t->string('titulo');
-            $t->text('descripcion')->default('');
+            $t->text('descripcion')->nullable();
             $t->unsignedInteger('orden')->default(0);
             $t->timestamps();
         });
@@ -73,7 +74,7 @@ return new class extends Migration
             $t->id();
             $t->string('titulo');
             $t->string('slug')->unique();
-            $t->text('resumen')->default('');
+            $t->text('resumen')->nullable();
             $t->longText('cuerpo');
             $t->string('portada')->nullable();
             $t->json('etiquetas')->nullable();

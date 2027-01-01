@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\TextosNoNulos;
 use Filament\Models\Contracts\FilamentUser;
 use Filament\Models\Contracts\HasName;
 use Filament\Panel;
@@ -14,7 +15,7 @@ use Illuminate\Notifications\Notifiable;
 
 class Usuario extends Authenticatable implements FilamentUser, HasName, MustVerifyEmail
 {
-    use Notifiable, VerificaCorreo;
+    use Notifiable, TextosNoNulos, VerificaCorreo;
 
     const CREATED_AT = 'creado_en';
     const UPDATED_AT = 'actualizado_en';
