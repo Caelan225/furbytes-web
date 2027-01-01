@@ -14,7 +14,8 @@ return [
     |
     */
 
-    'default' => env('MAIL_MAILER', 'log'),
+    // Compatibles con las variables de la app Node (SMTP_*). Sin SMTP_HOST y SMTP_PASS no se envía nada: va al log.
+    'default' => env('MAIL_MAILER', env('SMTP_HOST') && env('SMTP_PASS') ? 'smtp' : 'log'),
 
     /*
     |--------------------------------------------------------------------------
@@ -39,12 +40,12 @@ return [
 
         'smtp' => [
             'transport' => 'smtp',
-            'scheme' => env('MAIL_SCHEME'),
+            'scheme' => env('MAIL_SCHEME', (int) env('SMTP_PORT', 465) === 465 ? 'smtps' : 'smtp'),
             'url' => env('MAIL_URL'),
-            'host' => env('MAIL_HOST', '127.0.0.1'),
-            'port' => env('MAIL_PORT', 2525),
-            'username' => env('MAIL_USERNAME'),
-            'password' => env('MAIL_PASSWORD'),
+            'host' => env('MAIL_HOST', env('SMTP_HOST', '127.0.0.1')),
+            'port' => env('MAIL_PORT', env('SMTP_PORT', 465)),
+            'username' => env('MAIL_USERNAME', env('SMTP_USER', 'resend')),
+            'password' => env('MAIL_PASSWORD', env('SMTP_PASS')),
             'timeout' => null,
             'local_domain' => env('MAIL_EHLO_DOMAIN', parse_url((string) env('APP_URL', 'http://localhost'), PHP_URL_HOST)),
         ],
@@ -110,9 +111,13 @@ return [
     |
     */
 
-    'from' => [
-        'address' => env('MAIL_FROM_ADDRESS', 'hello@example.com'),
-        'name' => env('MAIL_FROM_NAME', env('APP_NAME', 'Laravel')),
-    ],
+    // SMTP_FROM tiene la forma "furbytes <no-responder@furbytes.xyz>".
+    'from' => (function () {
+        $de = (string) env('SMTP_FROM', 'furbytes <no-responder@furbytes.xyz>');
+        preg_match('/^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/', $de, $m);
+
+        return ['address' => env('MAIL_FROM_ADDRESS', $m[2] ?? $de), 'name' => env('MAIL_FROM_NAME', $m[1] ?? 'furbytes')];
+    })(),
+    'reply_to' => env('SMTP_REPLY_TO') ? ['address' => env('SMTP_REPLY_TO'), 'name' => null] : null,
 
 ];

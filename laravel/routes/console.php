@@ -1,8 +1,10 @@
 <?php
 
-use Illuminate\Foundation\Inspiring;
-use Illuminate\Support\Facades\Artisan;
+use App\Support\Facturas;
+use Illuminate\Support\Facades\Schedule;
 
-Artisan::command('inspire', function () {
-    $this->comment(Inspiring::quote());
-})->purpose('Display an inspiring quote');
+// Recordatorios de facturas (uno antes de vencer y otro al vencer). Cada hora, como la app Node: no repite avisos.
+Schedule::call(fn () => Facturas::revisarVencimientos())->hourly()->name('recordatorios-facturas')->withoutOverlapping();
+
+// Enlaces de restablecimiento caducados.
+Schedule::command('auth:clear-resets')->daily();

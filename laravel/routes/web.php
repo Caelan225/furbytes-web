@@ -26,3 +26,9 @@ Route::redirect('/portal/panel.html', '/portal/cliente');
 
 // Factura imprimible (admins y el cliente dueño).
 Route::get('/portal/factura/{factura}', [\App\Http\Controllers\FacturaController::class, 'ver'])->middleware('auth')->name('factura.ver');
+
+// Webmail: HTML aislado de un correo y descarga de adjuntos (solo la cuenta dueña).
+Route::middleware('auth')->controller(\App\Http\Controllers\CorreoController::class)->group(function () {
+    Route::get('/portal/correo/{correo}/html', 'html')->whereNumber('correo')->name('correo.html');
+    Route::get('/portal/correo/{correo}/adjuntos/{adjunto}', 'adjunto')->whereNumber(['correo', 'adjunto'])->name('correo.adjunto');
+});

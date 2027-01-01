@@ -53,6 +53,7 @@ abstract class PanelBase extends PanelProvider
             ->discoverPages(in: app_path("Filament/$ns/Pages"), for: "App\\Filament\\$ns\\Pages")
             ->discoverWidgets(in: app_path("Filament/$ns/Widgets"), for: "App\\Filament\\$ns\\Widgets")
             ->pages([Dashboard::class])
+            ->resources(in_array($id, ['admin', 'dev'], true) ? [\App\Filament\Compartido\Correos\CorreoResource::class] : [])
             ->userMenuItems(\App\Filament\MenuPaneles::items($id))
             ->middleware([
                 EncryptCookies::class,

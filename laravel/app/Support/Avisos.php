@@ -15,20 +15,25 @@ class Avisos
     {
         $destinos = array_values(array_filter((array) $para));
         $url = $urlAbsoluta ?? ($ruta ? url($ruta) : null);
-        foreach ($destinos as $d) {
-            try {
-                Mail::to($d)->send(new Aviso($asunto, $parrafos, $nombre, $url, $boton, $nota));
-            } catch (\Throwable $e) {
-                Log::warning("[portal] No se pudo enviar \"$asunto\" a $d: ".$e->getMessage());
+        $envio = function () use ($destinos, $asunto, $parrafos, $nombre, $url, $boton, $nota) {
+            foreach ($destinos as $d) {
+                try {
+                    Mail::to($d)->send(new Aviso($asunto, $parrafos, $nombre, $url, $boton, $nota));
+                } catch (\Throwable $e) {
+                    // Sin el destinatario completo: no se dejan datos personales en los logs.
+                    Log::warning("[correo] Error al enviar \"$asunto\": ".$e->getMessage());
+                }
             }
-        }
+        };
+        // El SMTP no retrasa la respuesta: se envía cuando ya terminó la petición (en los tests, al momento).
+        app()->runningUnitTests() || app()->runningInConsole() ? $envio() : \Illuminate\Support\defer($envio);
 
         return $destinos !== [];
     }
 
     public static function aUsuario(?Usuario $u, string $asunto, array $parrafos, ?string $ruta = null, string $boton = 'Abrir el portal'): bool
     {
-        return $u ? self::enviar($u->email, $asunto, $parrafos, $u->nombre, $ruta, $boton) : false;
+        return $u && $u->activo ? self::enviar($u->email, $asunto, $parrafos, $u->nombre, $ruta, $boton) : false;
     }
 
     public static function aAdmins(string $asunto, array $parrafos, ?string $ruta = null, string $boton = 'Abrir el portal'): bool
