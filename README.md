@@ -100,7 +100,8 @@ imagen no se construye.
 3. Variables: las de la tabla (las de la app Node siguen valiendo).
 4. Copia de seguridad: `furbytes.sqlite` (y `-wal` si existe), mejor con `sqlite3 furbytes.sqlite ".backup copia.db"`.
 
-**Volver a la app Node**: revertir el commit del `Dockerfile` y desplegar. `portal.db` no se modificó, pero lo creado después
+**Volver a la app Node**: el código Node se borró del repo tras la migración; para volver, revertir ese commit y el del
+`Dockerfile`, y desplegar. `portal.db` no se modificó, pero lo creado después
 en Laravel no estará ahí.
 
 ## Forward-auth
